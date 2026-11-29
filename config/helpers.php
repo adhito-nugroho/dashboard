@@ -32,4 +32,15 @@ function base_url(string $path = ''): string {
     return ($basePath !== '' ? rtrim($basePath, '/') . '/' : '/') . $path;
 }
 
+/**
+ * Format nominal Rupiah locale id-ID (pemisah ribuan titik, tanpa desimal).
+ * Satu-satunya helper format uang untuk tampilan supaya tidak ada campuran
+ * format (mis. "1.555.0" akibat pengelompokan ribuan pada string desimal).
+ */
+function rp(float|int|string|null $nilai, bool $prefix = true): string {
+    $angka = (float) ($nilai ?? 0);
+    $teks  = number_format($angka, 0, ',', '.');
+    return $prefix ? 'Rp ' . $teks : $teks;
+}
+
 

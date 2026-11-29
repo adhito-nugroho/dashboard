@@ -75,6 +75,11 @@ class KasBankController
 
         $pageTitle = 'Kas & Bank (UP/GU)';
         $activePage = 'kas_bank';
+        // Topbar memakai breadcrumb agar tidak mengulang judul halaman yang sama.
+        $pageBreadcrumb = [
+            ['label' => 'Monitoring Anggaran', 'url' => base_url()],
+            ['label' => 'Kas & Bank (UP/GU)', 'url' => null],
+        ];
         $viewFile = __DIR__ . '/../../views/kas_bank/index.php';
 
         include __DIR__ . '/../../views/layout.php';

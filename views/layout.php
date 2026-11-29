@@ -97,7 +97,11 @@
                                     <i class="bi bi-receipt"></i>
                                     <span>Transaksi</span>
                                     <?php if ($sidebarPendingCount > 0): ?>
-                                        <span class="badge badge-pulse ms-auto"><?= $sidebarPendingCount ?></span>
+                                        <span class="badge badge-pulse ms-auto"
+                                              title="<?= (int) $sidebarPendingCount ?> transaksi menunggu verifikasi"
+                                              aria-label="<?= (int) $sidebarPendingCount ?> transaksi menunggu verifikasi">
+                                            <?= $sidebarPendingCount ?>
+                                        </span>
                                     <?php endif; ?>
                                 </a>
                             </li>
@@ -122,7 +126,11 @@
                                     <i class="bi bi-plus-circle-dotted"></i>
                                     <span>Tambah Uang (TU)</span>
                                     <?php if ($sidebarTuPending > 0): ?>
-                                        <span class="badge badge-pulse ms-auto"><?= $sidebarTuPending ?></span>
+                                        <span class="badge badge-pulse ms-auto"
+                                              title="<?= (int) $sidebarTuPending ?> pengajuan TU menunggu persetujuan"
+                                              aria-label="<?= (int) $sidebarTuPending ?> pengajuan TU menunggu persetujuan">
+                                            <?= $sidebarTuPending ?>
+                                        </span>
                                     <?php endif; ?>
                                 </a>
                             </li>

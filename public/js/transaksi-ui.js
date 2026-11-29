@@ -14,6 +14,10 @@
 
     function formatRibuan(digits) {
         if (!digits) return '';
+        // Hanya digit murni: kalau string masih mengandung desimal ("1555.0"),
+        // pengelompokan ribuan akan menghasilkan "1.555.0".
+        digits = String(digits).replace(/[^\d]/g, '');
+        if (!digits) return '';
         // Hindari parseInt agar aman untuk angka sangat besar
         return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     }
