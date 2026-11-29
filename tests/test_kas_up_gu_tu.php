@@ -150,7 +150,7 @@ try {
 
     // ── 5. Plafon UP/GU ditegakkan ───────────────────────────────────────
     echo "\n5. Dana UP/GU tidak boleh melebihi plafon\n";
-    $plafon    = KasBank::DEFAULT_PLAFOND_UP;
+    $plafon    = $kas->getPlafonUp($tahun);
     $ringkasan = $kas->getRingkasan($bulan, $tahun);
 
     // Plafon dinilai atas saldo + GU yang masih menunggu cair (komitmen),

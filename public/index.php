@@ -454,6 +454,7 @@ try {
         ['POST', '#^/kas-bank/cairkan/(\d+)$#', fn($m) => $kasBankController->cairkan((int) $m[1])],
         ['POST', '#^/kas-bank/update/(\d+)$#', fn($m) => $kasBankController->update((int) $m[1])],
         ['POST', '#^/kas-bank/delete/(\d+)$#', fn($m) => $kasBankController->delete((int) $m[1])],
+        ['POST', '/kas-bank/plafon', fn($m) => $kasBankController->updatePlafon()],
 
         // Pengajuan SPJ ke GU
         ['ANY', '/pengajuan-gu', fn($m) => $pengajuanGuController->index()],

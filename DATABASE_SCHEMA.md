@@ -55,6 +55,14 @@
 - `nilai`
 - `nomor_bukti`
 
+### plafon_up (plafon UP/GU per tahun — added 2026-11-29)
+
+| Column | Type | Notes |
+|--------|------|-------|
+| tahun | SMALLINT (PK) | Tahun anggaran |
+| nominal | DECIMAL(15,2) | Plafon UP/GU (Rp). Tahun tanpa baris memakai default Rp 84.117.000 |
+| updated_at | TIMESTAMP | |
+
 ## Relationships
 
 ```

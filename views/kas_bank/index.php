@@ -5,9 +5,19 @@ $namaBulanMap = [
     9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'
 ];
 $bulanTampil = $namaBulanMap[$bulan] ?? (string)$bulan;
+
+$flash     = $_SESSION['flash_message'] ?? null;
+$flashType = $_SESSION['flash_type'] ?? 'info';
+unset($_SESSION['flash_message'], $_SESSION['flash_type']);
 ?>
 
 <div class="container-fluid px-4 py-3">
+    <?php if ($flash): ?>
+        <div class="alert alert-<?= $flashType === 'error' ? 'danger' : ($flashType === 'success' ? 'success' : 'info') ?> alert-dismissible fade show" role="alert">
+            <?= htmlspecialchars($flash) ?>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+        </div>
+    <?php endif; ?>
     <!-- Header Title & Filter -->
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
         <div>
@@ -157,6 +167,9 @@ $bulanTampil = $namaBulanMap[$bulan] ?? (string)$bulan;
         <div class="d-flex align-items-center gap-2 flex-wrap">
             <i class="bi bi-info-circle-fill text-primary"></i>
             <span>Plafond Uang Persediaan (UP) Kantor: <strong class="font-monospace text-dark">Rp <?= number_format($ringkasan['plafond_up'], 0, ',', '.') ?></strong></span>
+            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size:0.75rem;" data-bs-toggle="modal" data-bs-target="#modalPlafonUp">
+                <i class="bi bi-pencil-square me-1"></i>Ubah
+            </button>
             <span class="text-muted">•</span>
             <span>Terpakai: <strong class="font-monospace <?= $ringkasan['terpakai_plafon_up'] > $ringkasan['plafond_up'] ? 'text-danger' : 'text-dark' ?>">Rp <?= number_format($ringkasan['terpakai_plafon_up'], 0, ',', '.') ?></strong></span>
             <span class="text-muted">•</span>
@@ -410,6 +423,37 @@ $bulanTampil = $namaBulanMap[$bulan] ?? (string)$bulan;
                     </div>
                 </div>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL UBAH PLAFON UP/GU -->
+<div class="modal fade" id="modalPlafonUp" tabindex="-1" aria-labelledby="modalPlafonUpLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-primary text-white py-3 px-4 rounded-top-4">
+                <h5 class="modal-title fw-bold fs-6" id="modalPlafonUpLabel">
+                    <i class="bi bi-sliders me-2"></i>Plafon UP/GU <?= $tahun ?>
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST" action="<?= base_url('kas-bank/plafon') ?>">
+                <div class="modal-body p-4">
+                    <input type="hidden" name="tahun" value="<?= $tahun ?>">
+                    <label class="form-label small fw-bold text-dark">Plafon Tahun Anggaran <?= $tahun ?> (Rp) <span class="text-danger">*</span></label>
+                    <input type="text" name="nominal" class="form-control font-monospace fs-5 fw-bold text-primary input-currency"
+                           value="<?= number_format($ringkasan['plafond_up'], 0, ',', '.') ?>" required>
+                    <small class="text-muted" style="font-size:0.7rem;">
+                        Berlaku untuk tahun <?= $tahun ?>. Tahun lain memakai nilainya sendiri.
+                    </small>
+                </div>
+                <div class="modal-footer bg-light px-4 py-3 rounded-bottom-4">
+                    <button type="button" class="btn btn-secondary btn-sm px-3" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-primary btn-sm px-4">
+                        <i class="bi bi-save me-1"></i>Simpan Plafon
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </div>

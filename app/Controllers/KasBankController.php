@@ -202,6 +202,36 @@ class KasBankController
     }
 
     /**
+     * Ubah plafon UP/GU tahun anggaran yang sedang dilihat.
+     */
+    public function updatePlafon(): void
+    {
+        $this->requireAdmin();
+
+        $tahun   = (int) ($_POST['tahun'] ?? 0);
+        $nominal = (float) str_replace(['.', ','], ['', '.'], $_POST['nominal'] ?? '0');
+
+        if ($tahun < 2000 || $tahun > 2100) {
+            $this->redirectWithMessage(base_url('kas-bank'), 'error', 'Tahun anggaran tidak valid');
+            return;
+        }
+
+        if ($nominal <= 0) {
+            $this->redirectWithMessage(base_url("kas-bank?tahun={$tahun}"), 'error', 'Plafon harus lebih besar dari 0');
+            return;
+        }
+
+        $ok = $this->kasBankModel->setPlafonUp($tahun, $nominal);
+        $this->redirectWithMessage(
+            base_url("kas-bank?tahun={$tahun}"),
+            $ok ? 'success' : 'error',
+            $ok
+                ? 'Plafon UP/GU tahun ' . $tahun . ' disimpan: Rp ' . number_format($nominal, 0, ',', '.')
+                : 'Gagal menyimpan plafon UP/GU'
+        );
+    }
+
+    /**
      * Hapus mutasi kas
      */
     public function delete(int $id): void

@@ -18,6 +18,37 @@ class KasBank
     }
 
     /**
+     * Plafon UP/GU berlaku per tahun anggaran. Tahun yang belum diatur
+     * memakai DEFAULT_PLAFOND_UP agar perilaku lama tetap sama.
+     */
+    public function getPlafonUp(int $tahun): float
+    {
+        try {
+            $stmt = $this->db->prepare('SELECT nominal FROM plafon_up WHERE tahun = :tahun');
+            $stmt->execute([':tahun' => $tahun]);
+            $nominal = $stmt->fetchColumn();
+            return $nominal === false ? self::DEFAULT_PLAFOND_UP : (float) $nominal;
+        } catch (PDOException $e) {
+            error_log('Error fetching plafon_up: ' . $e->getMessage());
+            return self::DEFAULT_PLAFOND_UP;
+        }
+    }
+
+    public function setPlafonUp(int $tahun, float $nominal): bool
+    {
+        try {
+            $stmt = $this->db->prepare("
+                INSERT INTO plafon_up (tahun, nominal) VALUES (:tahun, :nominal)
+                ON DUPLICATE KEY UPDATE nominal = VALUES(nominal)
+            ");
+            return $stmt->execute([':tahun' => $tahun, ':nominal' => $nominal]);
+        } catch (PDOException $e) {
+            error_log('Error saving plafon_up: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    /**
      * Ambil semua transaksi mutasi kas/bank pada bulan & tahun tertentu.
      * Basis bulan = tanggal efektif kas (COALESCE(tanggal_cair, tanggal)),
      * sama seperti BKU & ringkasan saldo, bukan bulan input pengajuan.
@@ -245,12 +276,13 @@ class KasBank
     private function assertPlafonUpGu(
         float $nominalBaru,
         string $tanggal,
-        float $plafond = self::DEFAULT_PLAFOND_UP,
+        ?float $plafond = null,
         ?int $kecualiId = null
     ): void {
         $time  = strtotime($tanggal) ?: time();
         $bulan = (int) date('m', $time);
         $tahun = (int) date('Y', $time);
+        $plafond ??= $this->getPlafonUp($tahun);
 
         $ringkasan = $this->getRingkasan($bulan, $tahun, $plafond);
         $saldoGu   = max(0.0, (float) $ringkasan['dana_gu_di_kas']);
@@ -330,7 +362,7 @@ class KasBank
 
             // Edit bisa menaikkan nominal dana operasional melewati plafon.
             if ($jenisDana === 'UP_GU' && $arah === 'masuk' && $status === 'cair') {
-                $this->assertPlafonUpGu($nominal, (string) $tanggalCair, self::DEFAULT_PLAFOND_UP, $id);
+                $this->assertPlafonUpGu($nominal, (string) $tanggalCair, null, $id);
             }
 
             $stmt = $this->db->prepare("
@@ -428,8 +460,9 @@ class KasBank
      *   total_pengeluaran_diverifikasi, belanja_siap_gu) tetap dipertahankan
      *   untuk tabel & badge periode berjalan.
      */
-    public function getRingkasan(int $bulan, int $tahun, float $plafondUp = self::DEFAULT_PLAFOND_UP): array
+    public function getRingkasan(int $bulan, int $tahun, ?float $plafondUp = null): array
     {
+        $plafondUp ??= $this->getPlafonUp($tahun);
         try {
             // 1. Rincian penerimaan CAIR periode berjalan (untuk tabel & badge).
             //    Basis bulan = tanggal efektif kas (COALESCE(tanggal_cair, tanggal)),
