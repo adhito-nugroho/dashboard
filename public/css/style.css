@@ -3262,15 +3262,35 @@ select:disabled { cursor: not-allowed; }
     overflow: hidden;
 }
 
+/* Bar komposisi realisasi: dua segmen berdampingan (GU + TU). */
+.kb-page .kb-progress--split { display: flex; }
+
 .kb-page .kb-progress__bar {
     height: 100%;
-    border-radius: 999px;
     transition: width var(--transition-base);
 }
 
-.kb-page .kb-progress__bar--ok   { background: var(--status-success); }
-.kb-page .kb-progress__bar--warn { background: var(--status-warning); }
-.kb-page .kb-progress__bar--over { background: var(--status-danger); }
+.kb-page .kb-progress__bar--gu { background: var(--status-success); }
+.kb-page .kb-progress__bar--tu { background: var(--status-warning); }
+
+.kb-page .kb-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+}
+
+.kb-page .kb-legend__dot {
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+    margin-right: 0.15rem;
+    vertical-align: -1px;
+}
+
+.kb-page .kb-legend__dot--gu { background: var(--status-success); }
+.kb-page .kb-legend__dot--tu { background: var(--status-warning); }
 
 .kb-page .kb-stepper {
     display: flex;

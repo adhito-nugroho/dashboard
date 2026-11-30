@@ -989,7 +989,9 @@ Komposisi dana dipisahkan menjadi:
 
 Dana UP/GU tidak boleh melebihi plafon **Rp 84.117.000**. Nilai plafon disimpan per tahun anggaran di tabel `plafon_up` dan dapat diubah dari halaman Kas & Bank (tombol **Ubah** di ribbon plafon). Tahun yang belum diatur memakai nilai default Rp 84.117.000.
 
-Pemakaian plafon dihitung dari **dana UP yang sudah dibelanjakan**, yaitu total belanja terverifikasi bersumber UP s/d akhir periode (termasuk yang sudah diajukan GU). Belanja yang dibayar dari dana TU tidak dihitung. Saldo kas tidak dipakai sebagai dasar pemakaian plafon karena saldo adalah sisa dana yang masih dipegang, bukan dana yang sudah terpakai.
+Pemakaian plafon dihitung dari **dana UP yang masih beredar**: uang GU yang ada di kas **ditambah** SPJ UP terverifikasi yang belum diajukan GU **ditambah** GU yang sudah diajukan tetapi belum cair. Ketiganya memakai jatah plafon yang sama, dan belanja yang sudah diajukan GU tidak dihitung dua kali. Belanja yang dibayar dari dana TU tidak dihitung karena bukan UP (TU ditutup lewat setoran sisa). Saldo kas saja tidak cukup sebagai dasar karena belanja yang sudah keluar dari kas tetapi belum diganti GU tetap menempati jatah plafon.
+
+Progress bar di panel plafon menampilkan **komposisi realisasi tahun berjalan**: segmen hijau = realisasi GU (belanja bersumber UP), segmen kuning = realisasi TU (belanja yang dibayar dari pengajuan TU). Keduanya dibatasi tahun anggaran terpilih; realisasi GU setahun bisa melebihi plafon karena UP diganti berulang lewat GU, sehingga status plafon (terpakai/sisa/melebihi) ditampilkan terpisah sebagai teks dan badge, bukan sebagai panjang bar.
 
 Bila sebuah penerimaan UP/GU akan membuat totalnya melebihi plafon, aplikasi menolak dan menyebutkan nominal kelebihan yang harus dicatat sebagai **TU (Tambah Uang)**. Aturan ini berlaku baik saat mencatat penerimaan, mengedit nominal, maupun saat GU yang menunggu cair ditandai cair.
 

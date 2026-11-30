@@ -23,7 +23,15 @@ $terpakaiPlafon = (float) $ringkasan['terpakai_plafon_up'];
 $sisaPlafon     = (float) $ringkasan['sisa_plafon_up'];
 $overPlafon     = $terpakaiPlafon > $plafondUp;
 $pctPlafon      = $plafondUp > 0 ? min(100, max(0, $terpakaiPlafon / $plafondUp * 100)) : 0;
-$plafonState    = $overPlafon ? 'over' : ($pctPlafon >= 90 ? 'warn' : 'ok');
+
+// Progress bar menggambarkan komposisi realisasi GU vs TU tahun berjalan,
+// bukan pemakaian plafon: realisasi UP setahun bisa jauh melebihi plafon
+// karena UP diganti berulang lewat GU. Status plafon tetap ditampilkan terpisah.
+$realisasiGu    = (float) $ringkasan['realisasi_gu'];
+$realisasiTu    = (float) $ringkasan['realisasi_tu'];
+$totalRealisasi = $realisasiGu + $realisasiTu;
+$pctGu          = $totalRealisasi > 0 ? $realisasiGu / $totalRealisasi * 100 : 0;
+$pctTu          = $totalRealisasi > 0 ? 100 - $pctGu : 0;
 
 // Proyeksi hanya berbeda dari saldo bila ada GU menunggu cair.
 $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
@@ -166,7 +174,7 @@ $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
                 <?php endif; ?>
             </div>
             <div class="d-flex align-items-center gap-3 flex-wrap small">
-                <span class="text-muted">Terpakai (belanja terverifikasi)
+                <span class="text-muted">Terpakai (dana UP beredar)
                     <strong class="font-monospace <?= $overPlafon ? 'text-danger' : 'text-dark' ?>"><?= rp($terpakaiPlafon) ?></strong>
                 </span>
                 <span class="text-muted">Sisa plafon
@@ -175,15 +183,22 @@ $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
             </div>
         </div>
 
-        <div class="kb-progress" role="progressbar"
-             aria-label="Pemakaian plafon UP/GU"
-             aria-valuemin="0" aria-valuemax="100"
-             aria-valuenow="<?= (int) round($pctPlafon) ?>">
-            <div class="kb-progress__bar kb-progress__bar--<?= $plafonState ?>" style="width: <?= number_format($pctPlafon, 1, '.', '') ?>%;"></div>
+        <div class="kb-progress kb-progress--split" role="img"
+             aria-label="Komposisi realisasi GU <?= rp($realisasiGu) ?> dan TU <?= rp($realisasiTu) ?> tahun <?= (int) $tahun ?>">
+            <?php if ($totalRealisasi > 0): ?>
+                <div class="kb-progress__bar kb-progress__bar--gu" style="width: <?= number_format($pctGu, 2, '.', '') ?>%;"></div>
+                <div class="kb-progress__bar kb-progress__bar--tu" style="width: <?= number_format($pctTu, 2, '.', '') ?>%;"></div>
+            <?php endif; ?>
         </div>
-        <div class="d-flex justify-content-between small text-muted mt-1">
-            <span><?= number_format($pctPlafon, 1, ',', '.') ?>% terpakai</span>
-            <span><?= $sisaPlafon < 0 ? 'Kelebihan ' . rp(abs($sisaPlafon)) : 'Sisa ' . rp($sisaPlafon) ?></span>
+        <div class="d-flex justify-content-between small text-muted mt-1 flex-wrap gap-2">
+            <span class="kb-legend">
+                <span class="kb-legend__dot kb-legend__dot--gu"></span>
+                Realisasi GU <strong class="font-monospace text-dark"><?= rp($realisasiGu) ?></strong>
+                <span class="ms-2"><span class="kb-legend__dot kb-legend__dot--tu"></span>
+                Realisasi TU <strong class="font-monospace text-dark"><?= rp($realisasiTu) ?></strong></span>
+            </span>
+            <span>Plafon terpakai <?= number_format($pctPlafon, 1, ',', '.') ?>%
+                · <?= $sisaPlafon < 0 ? 'Kelebihan ' . rp(abs($sisaPlafon)) : 'Sisa ' . rp($sisaPlafon) ?></span>
         </div>
 
         <div class="kb-stepper" role="list" aria-label="Mekanisme GU">
