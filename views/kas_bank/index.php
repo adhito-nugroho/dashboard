@@ -166,10 +166,10 @@ $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
                 <?php endif; ?>
             </div>
             <div class="d-flex align-items-center gap-3 flex-wrap small">
-                <span class="text-muted">Terpakai
+                <span class="text-muted">Terpakai (belanja terverifikasi)
                     <strong class="font-monospace <?= $overPlafon ? 'text-danger' : 'text-dark' ?>"><?= rp($terpakaiPlafon) ?></strong>
                 </span>
-                <span class="text-muted">Sisa
+                <span class="text-muted">Sisa plafon
                     <strong class="font-monospace <?= $sisaPlafon < 0 ? 'text-danger' : 'text-success' ?>"><?= rp($sisaPlafon) ?></strong>
                 </span>
             </div>

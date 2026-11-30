@@ -987,7 +987,9 @@ Komposisi dana dipisahkan menjadi:
 
 ## 12.6 Plafon Uang Persediaan (UP)
 
-Dana UP/GU tidak boleh melebihi plafon **Rp 84.117.000**. Nilai plafon disimpan per tahun anggaran di tabel `plafon_up` dan dapat diubah dari halaman Kas & Bank (tombol **Ubah** di ribbon plafon). Tahun yang belum diatur memakai nilai default Rp 84.117.000. Pemakaiannya dihitung dari uang UP/GU yang sudah ada di kas **ditambah** GU yang sudah diajukan tetapi belum cair, karena keduanya memakai jatah yang sama.
+Dana UP/GU tidak boleh melebihi plafon **Rp 84.117.000**. Nilai plafon disimpan per tahun anggaran di tabel `plafon_up` dan dapat diubah dari halaman Kas & Bank (tombol **Ubah** di ribbon plafon). Tahun yang belum diatur memakai nilai default Rp 84.117.000.
+
+Pemakaian plafon dihitung dari **dana UP yang sudah dibelanjakan**, yaitu total belanja terverifikasi bersumber UP s/d akhir periode (termasuk yang sudah diajukan GU). Belanja yang dibayar dari dana TU tidak dihitung. Saldo kas tidak dipakai sebagai dasar pemakaian plafon karena saldo adalah sisa dana yang masih dipegang, bukan dana yang sudah terpakai.
 
 Bila sebuah penerimaan UP/GU akan membuat totalnya melebihi plafon, aplikasi menolak dan menyebutkan nominal kelebihan yang harus dicatat sebagai **TU (Tambah Uang)**. Aturan ini berlaku baik saat mencatat penerimaan, mengedit nominal, maupun saat GU yang menunggu cair ditandai cair.
 

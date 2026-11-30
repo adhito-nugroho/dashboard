@@ -585,6 +585,24 @@ class KasBank
             $danaTuDiKas = max(0.0, $tuMasuk - $tuKeluar - $tuSetor);
             $danaGuDiKas = $saldoKasSaatIni - $danaTuDiKas;
 
+            // 8. Pemakaian plafon UP = dana UP yang sudah dibelanjakan (SPJ
+            //    terverifikasi/dibayar) kumulatif s/d cutoff, termasuk yang sudah
+            //    diajukan GU. Bukan saldo kas: saldo adalah sisa dana yang masih
+            //    dipegang. Belanja dari dana TU dikecualikan (bukan UP, TU
+            //    ditutup lewat setoran sisa). GU menunggu cair belum belanja,
+            //    jadi tidak ikut menambah pemakaian.
+            $stmtBelanjaUp = $this->db->prepare("
+                SELECT COALESCE(SUM(nilai), 0)
+                FROM transaksi
+                WHERE status = 'diverifikasi'
+                  AND sumber_dana = 'UP'
+                  AND pengajuan_tu_id IS NULL
+                  AND COALESCE(tanggal_lunas_dibayar, DATE(diverifikasi_at), tanggal) <= :cutoff
+            ");
+            $stmtBelanjaUp->execute([':cutoff' => $cutoff]);
+            $belanjaUpKumulatif = (float) $stmtBelanjaUp->fetchColumn();
+            $terpakaiPlafonUp   = $belanjaUpKumulatif;
+
             return [
                 'bulan'                          => $bulan,
                 'tahun'                          => $tahun,
@@ -604,10 +622,11 @@ class KasBank
                 'proyeksi_kas_setelah_cair'      => $proyeksiKasSetelahCair,
                 'dana_tu_di_kas'                 => $danaTuDiKas,
                 'dana_gu_di_kas'                 => $danaGuDiKas,
-                // Plafon UP menampung dana yang sudah di kas DAN GU yang sudah
-                // diajukan tapi belum cair — keduanya memakai jatah yang sama.
-                'terpakai_plafon_up'             => $danaGuDiKas + $guMenungguCair,
-                'sisa_plafon_up'                 => $plafondUp - $danaGuDiKas - $guMenungguCair,
+                // Plafon UP mencatat dana UP yang sudah habis dibelanjakan,
+                // bukan sisa yang masih di kas.
+                'belanja_up_kumulatif'           => $belanjaUpKumulatif,
+                'terpakai_plafon_up'             => $terpakaiPlafonUp,
+                'sisa_plafon_up'                 => $plafondUp - $terpakaiPlafonUp,
                 'cutoff'                         => $cutoff,
                 'baseline_tanggal'               => $baselineTanggal,
                 'baseline_nominal'               => $baselineNominal,
@@ -633,6 +652,7 @@ class KasBank
                 'proyeksi_kas_setelah_cair'      => 0,
                 'dana_tu_di_kas'                 => 0,
                 'dana_gu_di_kas'                 => 0,
+                'belanja_up_kumulatif'           => 0,
                 'terpakai_plafon_up'             => 0,
                 'sisa_plafon_up'                 => $plafondUp,
                 'cutoff'                         => sprintf('%04d-%02d-01', $tahun, $bulan),
