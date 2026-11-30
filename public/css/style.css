@@ -3273,6 +3273,19 @@ select:disabled { cursor: not-allowed; }
 .kb-page .kb-progress__bar--gu { background: var(--status-success); }
 .kb-page .kb-progress__bar--tu { background: var(--status-warning); }
 
+/* Penanda batas satu putaran plafon saat sebulan berisi lebih dari satu GU. */
+.kb-page .kb-progress--siklus { position: relative; }
+
+.kb-page .kb-progress__mark {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.25);
+}
+
 .kb-page .kb-legend {
     display: inline-flex;
     align-items: center;

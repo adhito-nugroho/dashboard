@@ -24,14 +24,18 @@ $sisaPlafon     = (float) $ringkasan['sisa_plafon_up'];
 $overPlafon     = $terpakaiPlafon > $plafondUp;
 $pctPlafon      = $plafondUp > 0 ? min(100, max(0, $terpakaiPlafon / $plafondUp * 100)) : 0;
 
-// Progress bar menggambarkan komposisi realisasi GU vs TU tahun berjalan,
-// bukan pemakaian plafon: realisasi UP setahun bisa jauh melebihi plafon
-// karena UP diganti berulang lewat GU. Status plafon tetap ditampilkan terpisah.
+// Progress bar menggambarkan komposisi realisasi GU vs TU bulan berjalan,
+// bukan pemakaian plafon. Plafon membatasi dana yang BEREDAR per putaran, bukan
+// total belanja sebulan: bila belanja melebihi plafon, bulan itu berisi lebih
+// dari satu putaran GU (2x bila perlu), jadi bar diskalakan ke jumlah putaran.
 $realisasiGu    = (float) $ringkasan['realisasi_gu'];
 $realisasiTu    = (float) $ringkasan['realisasi_tu'];
 $totalRealisasi = $realisasiGu + $realisasiTu;
-$pctGu          = $totalRealisasi > 0 ? $realisasiGu / $totalRealisasi * 100 : 0;
-$pctTu          = $totalRealisasi > 0 ? 100 - $pctGu : 0;
+$siklusGu       = $plafondUp > 0 ? max(1, (int) ceil($realisasiGu / $plafondUp)) : 1;
+$kapasitasGu    = $plafondUp * $siklusGu;
+$skalaBar       = max($kapasitasGu, $totalRealisasi);
+$pctGu          = $skalaBar > 0 ? $realisasiGu / $skalaBar * 100 : 0;
+$pctTu          = $skalaBar > 0 ? $realisasiTu / $skalaBar * 100 : 0;
 
 // Proyeksi hanya berbeda dari saldo bila ada GU menunggu cair.
 $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
@@ -183,17 +187,23 @@ $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
             </div>
         </div>
 
-        <div class="kb-progress kb-progress--split" role="img"
-             aria-label="Komposisi realisasi GU <?= rp($realisasiGu) ?> dan TU <?= rp($realisasiTu) ?> bulan <?= htmlspecialchars($bulanTampil) ?> <?= (int) $tahun ?>">
-            <?php if ($totalRealisasi > 0): ?>
+        <div class="kb-progress kb-progress--split kb-progress--siklus" role="img"
+             aria-label="Realisasi GU <?= rp($realisasiGu) ?> (<?= $siklusGu ?> putaran) dan TU <?= rp($realisasiTu) ?> bulan <?= htmlspecialchars($bulanTampil) ?> <?= (int) $tahun ?>">
+            <?php if ($skalaBar > 0): ?>
                 <div class="kb-progress__bar kb-progress__bar--gu" style="width: <?= number_format($pctGu, 2, '.', '') ?>%;"></div>
                 <div class="kb-progress__bar kb-progress__bar--tu" style="width: <?= number_format($pctTu, 2, '.', '') ?>%;"></div>
+                <?php for ($i = 1; $i < $siklusGu; $i++): ?>
+                    <span class="kb-progress__mark" style="left: <?= number_format($i * $plafondUp / $skalaBar * 100, 2, '.', '') ?>%;"></span>
+                <?php endfor; ?>
             <?php endif; ?>
         </div>
         <div class="d-flex justify-content-between small text-muted mt-1 flex-wrap gap-2">
             <span class="kb-legend">
                 <span class="kb-legend__dot kb-legend__dot--gu"></span>
                 Realisasi GU <strong class="font-monospace text-dark"><?= rp($realisasiGu) ?></strong>
+                <?php if ($siklusGu > 1): ?>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle"><?= $siklusGu ?>× GU</span>
+                <?php endif; ?>
                 <span class="ms-2"><span class="kb-legend__dot kb-legend__dot--tu"></span>
                 Realisasi TU <strong class="font-monospace text-dark"><?= rp($realisasiTu) ?></strong></span>
                 <span class="text-muted">(<?= htmlspecialchars($bulanTampil) ?> <?= (int) $tahun ?>)</span>
