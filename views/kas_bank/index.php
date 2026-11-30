@@ -21,19 +21,17 @@ $danaGuDiKas    = (float) $ringkasan['dana_gu_di_kas'];
 $plafondUp      = (float) $ringkasan['plafond_up'];
 $terpakaiPlafon = (float) $ringkasan['terpakai_plafon_up'];
 $sisaPlafon     = (float) $ringkasan['sisa_plafon_up'];
-$overPlafon     = $terpakaiPlafon > $plafondUp;
-$pctPlafon      = $plafondUp > 0 ? min(100, max(0, $terpakaiPlafon / $plafondUp * 100)) : 0;
+// Plafon dihitung per putaran GU: bulan ini bisa 1x atau 2x (bila belanja
+// melebihi plafon), sehingga kapasitasnya plafon × jumlah putaran.
+$siklusGu         = max(1, (int) $ringkasan['siklus_gu']);
+$kapasitasPlafon  = (float) $ringkasan['kapasitas_plafon'];
+$pctPlafon        = $kapasitasPlafon > 0 ? min(100, max(0, $terpakaiPlafon / $kapasitasPlafon * 100)) : 0;
 
-// Progress bar menggambarkan komposisi realisasi GU vs TU bulan berjalan,
-// bukan pemakaian plafon. Plafon membatasi dana yang BEREDAR per putaran, bukan
-// total belanja sebulan: bila belanja melebihi plafon, bulan itu berisi lebih
-// dari satu putaran GU (2x bila perlu), jadi bar diskalakan ke jumlah putaran.
+// Progress bar menggambarkan komposisi realisasi GU vs TU bulan berjalan.
 $realisasiGu    = (float) $ringkasan['realisasi_gu'];
 $realisasiTu    = (float) $ringkasan['realisasi_tu'];
 $totalRealisasi = $realisasiGu + $realisasiTu;
-$siklusGu       = $plafondUp > 0 ? max(1, (int) ceil($realisasiGu / $plafondUp)) : 1;
-$kapasitasGu    = $plafondUp * $siklusGu;
-$skalaBar       = max($kapasitasGu, $totalRealisasi);
+$skalaBar       = max($kapasitasPlafon, $totalRealisasi);
 $pctGu          = $skalaBar > 0 ? $realisasiGu / $skalaBar * 100 : 0;
 $pctTu          = $skalaBar > 0 ? $realisasiTu / $skalaBar * 100 : 0;
 
@@ -166,22 +164,21 @@ $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
                 <span class="kb-plafon__label">
                     Plafon UP/GU <?= (int) $tahun ?>:
                     <span class="kb-plafon__value font-monospace text-dark"><?= rp($plafondUp) ?></span>
+                    <?php if ($siklusGu > 1): ?>
+                        <span class="text-muted">× <?= $siklusGu ?> putaran =
+                            <span class="font-monospace text-dark"><?= rp($kapasitasPlafon) ?></span></span>
+                    <?php endif; ?>
                 </span>
                 <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2"
                         style="font-size:0.75rem;" data-bs-toggle="modal" data-bs-target="#modalPlafonUp">
                     <i class="bi bi-pencil-square me-1"></i>Ubah
                 </button>
-                <?php if ($overPlafon): ?>
-                    <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle">
-                        <i class="bi bi-exclamation-triangle me-1"></i>Melebihi plafon — kelebihan wajib TU
-                    </span>
-                <?php endif; ?>
             </div>
             <div class="d-flex align-items-center gap-3 flex-wrap small">
-                <span class="text-muted">Terpakai (dana UP beredar)
-                    <strong class="font-monospace <?= $overPlafon ? 'text-danger' : 'text-dark' ?>"><?= rp($terpakaiPlafon) ?></strong>
+                <span class="text-muted">Terpakai (realisasi GU <?= htmlspecialchars($bulanTampil) ?>)
+                    <strong class="font-monospace text-dark"><?= rp($terpakaiPlafon) ?></strong>
                 </span>
-                <span class="text-muted">Sisa plafon
+                <span class="text-muted">Sisa kapasitas
                     <strong class="font-monospace <?= $sisaPlafon < 0 ? 'text-danger' : 'text-success' ?>"><?= rp($sisaPlafon) ?></strong>
                 </span>
             </div>
@@ -208,7 +205,7 @@ $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
                 Realisasi TU <strong class="font-monospace text-dark"><?= rp($realisasiTu) ?></strong></span>
                 <span class="text-muted">(<?= htmlspecialchars($bulanTampil) ?> <?= (int) $tahun ?>)</span>
             </span>
-            <span>Plafon terpakai <?= number_format($pctPlafon, 1, ',', '.') ?>%
+            <span>Kapasitas terpakai <?= number_format($pctPlafon, 1, ',', '.') ?>%
                 · <?= $sisaPlafon < 0 ? 'Kelebihan ' . rp(abs($sisaPlafon)) : 'Sisa ' . rp($sisaPlafon) ?></span>
         </div>
 

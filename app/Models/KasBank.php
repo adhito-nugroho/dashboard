@@ -585,36 +585,11 @@ class KasBank
             $danaTuDiKas = max(0.0, $tuMasuk - $tuKeluar - $tuSetor);
             $danaGuDiKas = $saldoKasSaatIni - $danaTuDiKas;
 
-            // 8. Terpakai plafon = dana UP yang masih beredar (outstanding UP):
-            //    uang GU di kas + SPJ UP terverifikasi yang belum diajukan GU +
-            //    GU yang sudah diajukan tapi belum cair. Ketiganya memakai jatah
-            //    plafon yang sama; yang sudah diajukan GU tidak dihitung dua kali
-            //    karena diwakili baris GU-nya. Belanja dari dana TU dikecualikan.
-            $sejakTrxSql = $baselineTanggal !== null
-                ? 'AND COALESCE(tanggal_lunas_dibayar, DATE(diverifikasi_at), tanggal) >= :base_tgl'
-                : '';
-            $paramsBelanja = [':cutoff' => $cutoff];
-            if ($baselineTanggal !== null) {
-                $paramsBelanja[':base_tgl'] = $baselineTanggal;
-            }
-
-            $stmtBelumGu = $this->db->prepare("
-                SELECT COALESCE(SUM(nilai), 0)
-                FROM transaksi
-                WHERE status = 'diverifikasi'
-                  AND sumber_dana = 'UP'
-                  AND pengajuan_gu_id IS NULL
-                  AND pengajuan_tu_id IS NULL
-                  {$sejakTrxSql}
-                  AND COALESCE(tanggal_lunas_dibayar, DATE(diverifikasi_at), tanggal) <= :cutoff
-            ");
-            $stmtBelumGu->execute($paramsBelanja);
-            $belanjaBelumGu = (float) $stmtBelumGu->fetchColumn();
-
-            $terpakaiPlafonUp = max(0.0, $danaGuDiKas) + $guMenungguCair + $belanjaBelumGu;
-
-            // 9. Realisasi GU vs TU untuk segmen progress — hanya BULAN berjalan
-            //    (bukan setahun), mengikuti periode yang sedang dibuka.
+            // 8. Realisasi GU vs TU bulan berjalan (mengikuti periode yang
+            //    dibuka). Plafon membatasi dana yang BEREDAR per putaran GU,
+            //    bukan total belanja sebulan: bila realisasi melebihi plafon,
+            //    bulan itu berisi lebih dari satu putaran GU (2x bila perlu),
+            //    sehingga kapasitasnya plafon × jumlah putaran.
             //    Realisasi GU = belanja bersumber UP (kantong operasional);
             //    realisasi TU = belanja yang dibayar dari pengajuan TU.
             $stmtRealisasi = $this->db->prepare("
@@ -633,6 +608,14 @@ class KasBank
             $realisasiRow    = $stmtRealisasi->fetch(PDO::FETCH_ASSOC) ?: [];
             $realisasiGu     = (float) ($realisasiRow['gu'] ?? 0);
             $realisasiTu     = (float) ($realisasiRow['tu'] ?? 0);
+
+            // 9. Pemakaian plafon = realisasi GU bulan berjalan terhadap
+            //    kapasitas plafon × jumlah putaran. Kelebihan baru terjadi bila
+            //    belanja melebihi kapasitas seluruh putaran (mis. putaran
+            //    berikutnya belum diajukan).
+            $siklusGu         = $plafondUp > 0 ? max(1, (int) ceil($realisasiGu / $plafondUp)) : 1;
+            $kapasitasPlafon  = $plafondUp * $siklusGu;
+            $terpakaiPlafonUp = $realisasiGu;
 
             return [
                 'bulan'                          => $bulan,
@@ -653,12 +636,13 @@ class KasBank
                 'proyeksi_kas_setelah_cair'      => $proyeksiKasSetelahCair,
                 'dana_tu_di_kas'                 => $danaTuDiKas,
                 'dana_gu_di_kas'                 => $danaGuDiKas,
-                // Plafon UP mencatat dana UP yang masih beredar: uang GU di kas
-                // + SPJ belum diajukan GU + GU menunggu cair.
-                'belanja_belum_gu'               => $belanjaBelumGu,
+                // Plafon UP dihitung per putaran GU (pasangan UP/GU), jadi
+                // kapasitas bulan berjalan = plafon × jumlah putaran.
+                'siklus_gu'                      => $siklusGu,
+                'kapasitas_plafon'               => $kapasitasPlafon,
                 'terpakai_plafon_up'             => $terpakaiPlafonUp,
-                'sisa_plafon_up'                 => $plafondUp - $terpakaiPlafonUp,
-                // Realisasi tahun berjalan untuk segmen progress (GU vs TU).
+                'sisa_plafon_up'                 => $kapasitasPlafon - $terpakaiPlafonUp,
+                // Realisasi bulan berjalan untuk segmen progress (GU vs TU).
                 'realisasi_gu'                   => $realisasiGu,
                 'realisasi_tu'                   => $realisasiTu,
                 'cutoff'                         => $cutoff,
@@ -686,7 +670,8 @@ class KasBank
                 'proyeksi_kas_setelah_cair'      => 0,
                 'dana_tu_di_kas'                 => 0,
                 'dana_gu_di_kas'                 => 0,
-                'belanja_belum_gu'               => 0,
+                'siklus_gu'                      => 1,
+                'kapasitas_plafon'               => $plafondUp,
                 'terpakai_plafon_up'             => 0,
                 'sisa_plafon_up'                 => $plafondUp,
                 'realisasi_gu'                   => 0,
