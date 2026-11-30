@@ -51,10 +51,13 @@ class KasBankController
         $ringkasan = $this->kasBankModel->getRingkasan($bulan, $tahun);
         $mutasiList = $this->kasBankModel->getByPeriode($bulan, $tahun);
 
-        // Ambil daftar transaksi belanja diverifikasi yang BELUM di-SPJ-kan
-        // di bulan ini untuk rincian mutasi kas keluar.
-        // Basis bulan & tanggal tampil = TANGGAL BAYAR (sama seperti BKU), bukan tanggal pengajuan.
-        // Belanja yang dibayar dari dana TU dikecualikan: TU tidak diajukan sebagai GU.
+        // Ambil daftar transaksi belanja diverifikasi yang BELUM diganti GU
+        // (potensi GU berikutnya) di periode ini untuk rincian kartu & tabel.
+        // Basis bulan & tanggal tampil = TANGGAL BAYAR (sama seperti BKU), dan
+        // batas bawah mengikuti GU terakhir agar belanja yang sudah masuk GU
+        // tidak terhitung lagi. Belanja dari dana TU dikecualikan.
+        $batasBelanja = (string) ($ringkasan['batas_belanja'] ?? sprintf('%04d-%02d-01', $tahun, $bulan));
+        $cutoff = (string) $ringkasan['cutoff'];
         $db = \Database::getConnection();
         $stmtTrx = $db->prepare("
             SELECT t.id, t.tanggal, t.tanggal_lunas_dibayar,
@@ -66,11 +69,11 @@ class KasBankController
               AND t.sumber_dana = 'UP'
               AND t.pengajuan_gu_id IS NULL
               AND t.pengajuan_tu_id IS NULL
-              AND MONTH(COALESCE(t.tanggal_lunas_dibayar, DATE(t.diverifikasi_at), t.tanggal)) = :bulan
-              AND YEAR(COALESCE(t.tanggal_lunas_dibayar, DATE(t.diverifikasi_at), t.tanggal)) = :tahun
+              AND COALESCE(t.tanggal_lunas_dibayar, DATE(t.diverifikasi_at), t.tanggal) >= :batas
+              AND COALESCE(t.tanggal_lunas_dibayar, DATE(t.diverifikasi_at), t.tanggal) <= :cutoff
             ORDER BY tanggal_efektif ASC, t.id ASC
         ");
-        $stmtTrx->execute([':bulan' => $bulan, ':tahun' => $tahun]);
+        $stmtTrx->execute([':batas' => $batasBelanja, ':cutoff' => $cutoff]);
         $belanjaList = $stmtTrx->fetchAll(\PDO::FETCH_ASSOC);
 
         $pageTitle = 'Kas & Bank (UP/GU)';

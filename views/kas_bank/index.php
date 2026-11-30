@@ -14,7 +14,6 @@ unset($_SESSION['flash_message'], $_SESSION['flash_type']);
 $saldoKas       = (float) $ringkasan['saldo_kas_saat_ini'];
 $guMenunggu     = (float) $ringkasan['gu_menunggu_cair'];
 $proyeksiKas    = (float) $ringkasan['proyeksi_kas_setelah_cair'];
-$belanjaSiapGu  = (float) $ringkasan['belanja_siap_gu'];
 $danaTuDiKas    = (float) $ringkasan['dana_tu_di_kas'];
 $danaGuDiKas    = (float) $ringkasan['dana_gu_di_kas'];
 
@@ -28,11 +27,23 @@ $siklusGu        = max(1, (int) $ringkasan['siklus_gu']);
 $kapasitasPlafon = (float) $ringkasan['kapasitas_plafon'];
 $pctPlafon       = $kapasitasPlafon > 0 ? min(100, max(0, $terpakaiPlafon / $kapasitasPlafon * 100)) : 0;
 
-// Bar: panjang = kapasitas bulanan (skala tetap), segmen hijau = realisasi GU.
-// TU TIDAK dijumlahkan ke GU dan TIDAK ikut skala ini (jalur dana terpisah).
-$realisasiGu = (float) $ringkasan['realisasi_gu'];
-$realisasiTu = (float) $ringkasan['realisasi_tu'];
-$pctGu       = $kapasitasPlafon > 0 ? min(100, $realisasiGu / $kapasitasPlafon * 100) : 0;
+$realisasiGu   = (float) $ringkasan['realisasi_gu'];
+$realisasiTu   = (float) $ringkasan['realisasi_tu'];
+$belanjaBelumDiganti  = (float) $ringkasan['belanja_belum_diganti'];
+$belanjaBelumJumlah   = (int) $ringkasan['belanja_belum_diganti_jumlah'];
+$potensiGu     = (float) $ringkasan['potensi_gu'];
+$sisaPutaranGu = (int) $ringkasan['sisa_putaran_gu'];
+$lebihPlafon   = (float) $ringkasan['belanja_lebih_plafon'];
+$proyeksiTerpakai = (float) $ringkasan['proyeksi_terpakai'];
+$proyeksiSisa     = (float) $ringkasan['proyeksi_sisa'];
+$selisihRekonsiliasi = (float) $ringkasan['selisih_rekonsiliasi'];
+$saldoSeharusnya     = (float) $ringkasan['saldo_seharusnya'];
+
+// Skala bar = kapasitas bulanan. Segmen 1 realisasi GU (solid), segmen 2
+// potensi GU berikutnya (pola pucat), sisanya track abu-abu.
+$pctRealisasi = $kapasitasPlafon > 0 ? min(100, $realisasiGu / $kapasitasPlafon * 100) : 0;
+$pctPotensi   = $kapasitasPlafon > 0 ? min(100 - $pctRealisasi, $potensiGu / $kapasitasPlafon * 100) : 0;
+$pctProyeksi  = $kapasitasPlafon > 0 ? min(100, $proyeksiTerpakai / $kapasitasPlafon * 100) : 0;
 
 // Proyeksi hanya berbeda dari saldo bila ada GU menunggu cair.
 $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
@@ -120,16 +131,16 @@ $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
             </div>
         </div>
 
-        <!-- 3. Belanja Bulan Ini (Potensi GU) -->
+        <!-- 3. Belanja terverifikasi yang belum diganti GU (potensi GU) -->
         <div class="col-12 col-sm-6 col-xl-3">
             <div class="card shadow-sm rounded-4 kb-kpi kb-kpi--accent">
                 <div class="d-flex align-items-center justify-content-between">
-                    <span class="kb-kpi__label text-primary-emphasis">Belanja Bulan Ini</span>
+                    <span class="kb-kpi__label text-primary-emphasis">Belanja Terverifikasi, Belum Diganti</span>
                     <span class="kb-kpi__icon text-primary-emphasis" aria-hidden="true"><i class="bi bi-receipt"></i></span>
                 </div>
-                <div class="kb-kpi__value font-monospace text-primary-emphasis"><?= rp($belanjaSiapGu) ?></div>
+                <div class="kb-kpi__value font-monospace text-primary-emphasis"><?= rp($belanjaBelumDiganti) ?></div>
                 <p class="kb-kpi__note">
-                    <?= count($belanjaList) ?> transaksi terverifikasi — potensi GU berikutnya
+                    <?= (int) $belanjaBelumJumlah ?> transaksi · potensi nilai GU berikutnya
                 </p>
             </div>
         </div>
@@ -163,7 +174,7 @@ $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
                 <span class="kb-plafon__label">
                     Plafon UP/GU <?= (int) $tahun ?>:
                     <span class="kb-plafon__value font-monospace text-dark"><?= rp($plafondUp) ?></span>
-                    <span class="text-muted">/ putaran · maks <?= $siklusGu ?> putaran =
+                    <span class="text-muted" title="Maksimal 2 putaran GU per bulan, dihitung dari tanggal cair (GU yang belum cair dihitung pada tanggal pengajuan).">/ putaran · maks <?= $siklusGu ?> putaran =
                         <span class="font-monospace text-dark"><?= rp($kapasitasPlafon) ?></span></span>
                 </span>
                 <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2"
@@ -172,18 +183,24 @@ $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
                 </button>
             </div>
             <div class="d-flex align-items-center gap-3 flex-wrap small">
-                <span class="text-muted">Realisasi GU <?= htmlspecialchars($bulanTampil) ?>
+                <span class="text-muted">Terpakai saat ini
                     <strong class="font-monospace text-dark"><?= rp($terpakaiPlafon) ?></strong>
+                    <span class="text-muted">(<?= number_format($pctPlafon, 1, ',', '.') ?>%)</span>
                 </span>
-                <span class="text-muted">Sisa kapasitas
+                <span class="text-muted">Sisa
                     <strong class="font-monospace <?= $sisaPlafon < 0 ? 'text-danger' : 'text-success' ?>"><?= rp($sisaPlafon) ?></strong>
                 </span>
             </div>
         </div>
 
         <div class="kb-progress kb-progress--split kb-progress--siklus" role="img"
-             aria-label="Realisasi GU <?= rp($realisasiGu) ?> dari kapasitas <?= rp($kapasitasPlafon) ?> bulan <?= htmlspecialchars($bulanTampil) ?> <?= (int) $tahun ?>">
-            <div class="kb-progress__bar kb-progress__bar--gu" style="width: <?= number_format($pctGu, 2, '.', '') ?>%;"></div>
+             aria-label="Realisasi GU <?= rp($realisasiGu) ?>, potensi GU berikutnya <?= rp($potensiGu) ?>, dari kapasitas <?= rp($kapasitasPlafon) ?> bulan <?= htmlspecialchars($bulanTampil) ?> <?= (int) $tahun ?>">
+            <div class="kb-progress__bar kb-progress__bar--gu" style="width: <?= number_format($pctRealisasi, 2, '.', '') ?>%;"></div>
+            <?php if ($potensiGu > 0): ?>
+                <div class="kb-progress__bar kb-progress__bar--potensi"
+                     style="width: <?= number_format($pctPotensi, 2, '.', '') ?>%;"
+                     title="Perkiraan, belum diajukan. Nilai final mengikuti SPJ yang diajukan."></div>
+            <?php endif; ?>
             <?php for ($i = 1; $i < $siklusGu; $i++): ?>
                 <span class="kb-progress__mark" style="left: <?= number_format($i * 100 / $siklusGu, 2, '.', '') ?>%;"></span>
             <?php endfor; ?>
@@ -192,14 +209,47 @@ $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
             <span class="kb-legend">
                 <span class="kb-legend__dot kb-legend__dot--gu"></span>
                 Realisasi GU <strong class="font-monospace text-dark"><?= rp($realisasiGu) ?></strong>
-                <span class="text-muted">dari <?= rp($kapasitasPlafon) ?></span>
+                <?php if ($potensiGu > 0): ?>
+                    <span class="ms-2"><span class="kb-legend__dot kb-legend__dot--potensi"></span>
+                    Potensi GU berikutnya <strong class="font-monospace text-dark"><?= rp($potensiGu) ?></strong></span>
+                <?php endif; ?>
                 <span class="ms-2"><span class="kb-legend__dot kb-legend__dot--tu"></span>
                 Realisasi TU <strong class="font-monospace text-dark"><?= rp($realisasiTu) ?></strong></span>
                 <span class="text-muted">(di luar plafon GU)</span>
             </span>
-            <span>Kapasitas terpakai <?= number_format($pctPlafon, 1, ',', '.') ?>%
-                · <?= $sisaPlafon < 0 ? 'Kelebihan ' . rp(abs($sisaPlafon)) : 'Sisa ' . rp($sisaPlafon) ?></span>
         </div>
+        <div class="d-flex justify-content-between small mt-1 flex-wrap gap-2">
+            <span class="text-muted">
+                Proyeksi setelah GU berikutnya:
+                <strong class="font-monospace text-dark"><?= rp($proyeksiTerpakai) ?></strong>
+                <span class="text-muted">(<?= number_format($pctProyeksi, 2, ',', '.') ?>%)</span>
+            </span>
+            <span class="text-muted">Sisa <strong class="font-monospace <?= $proyeksiSisa < 0 ? 'text-danger' : 'text-success' ?>"><?= rp($proyeksiSisa) ?></strong></span>
+        </div>
+
+        <?php if ($lebihPlafon > 0): ?>
+            <div class="alert alert-warning py-2 px-3 mt-2 mb-0 small" role="alert">
+                <i class="bi bi-exclamation-triangle me-1"></i>
+                Belanja belum diganti melebihi plafon per putaran. Selisih <strong><?= rp($lebihPlafon) ?></strong>
+                tidak bisa masuk GU putaran ini.
+            </div>
+        <?php endif; ?>
+
+        <?php if (abs($selisihRekonsiliasi) >= 0.01): ?>
+            <div class="alert alert-light border py-2 px-3 mt-2 mb-0 small text-muted" role="status">
+                <i class="bi bi-calculator me-1"></i>
+                Selisih rekonsiliasi <strong><?= rp($selisihRekonsiliasi) ?></strong>
+                (saldo <?= rp($saldoKas) ?> vs plafon − belanja belum diganti <?= rp($saldoSeharusnya) ?>),
+                dengan asumsi tidak ada dana TU yang terpakai.
+            </div>
+        <?php endif; ?>
+
+        <?php if ($sisaPutaranGu <= 0): ?>
+            <div class="alert alert-info py-2 px-3 mt-2 mb-0 small" role="alert">
+                <i class="bi bi-info-circle me-1"></i>
+                Putaran GU bulan ini sudah penuh (<?= $siklusGu ?>x). Pengajuan GU berikutnya dilakukan bulan depan.
+            </div>
+        <?php endif; ?>
 
         <div class="kb-stepper" role="list" aria-label="Mekanisme GU">
             <div class="kb-stepper__step" role="listitem"><i class="bi bi-receipt" aria-hidden="true"></i>Belanja diverifikasi</div>
@@ -462,8 +512,8 @@ $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
 
                 <div class="card-footer bg-light py-3 px-3 mt-auto">
                     <div class="d-flex justify-content-between align-items-center small mb-1">
-                        <span class="text-muted">Siap diajukan GU (belum di-SPJ)</span>
-                        <span class="font-monospace fw-semibold text-dark"><?= rp($belanjaSiapGu) ?></span>
+                        <span class="text-muted">Siap diajukan GU (belum diganti)</span>
+                        <span class="font-monospace fw-semibold text-dark"><?= rp($belanjaBelumDiganti) ?></span>
                     </div>
                     <div class="d-flex justify-content-between align-items-center small mb-1">
                         <span class="text-muted">Sudah masuk SPJ GU</span>

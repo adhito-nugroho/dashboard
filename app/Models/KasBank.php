@@ -235,10 +235,10 @@ class KasBank
             $arah      = in_array($arah, ['masuk', 'keluar'], true) ? $arah : 'masuk';
             $jenisDana = in_array($jenisDana, ['UP_GU', 'TU'], true) ? $jenisDana : 'UP_GU';
 
-            // Aturan GU dihitung per tanggal pengajuan, bukan tanggal cair
-            // (lihat assertPlafonUpGu).
+            // Aturan GU dihitung per tanggal cair (fallback tanggal pengajuan
+            // bila belum cair) — lihat assertPlafonUpGu.
             if ($jenisDana === 'UP_GU' && $arah === 'masuk') {
-                $this->assertPlafonUpGu($nominal, $tanggal);
+                $this->assertPlafonUpGu($nominal, (string) ($tanggalCair ?? $tanggal));
             }
 
             $stmt = $this->db->prepare("
@@ -271,12 +271,11 @@ class KasBank
      * 1. Satu GU tidak boleh melebihi plafon (plafon = batas per putaran).
      * 2. Maksimal MAX_GU_PER_BULAN GU dalam satu bulan — GU berikutnya ditolak.
      *
-     * Basis bulan untuk aturan (2) = **tanggal pengajuan** (kolom
-     * kas_bank.tanggal), bukan tanggal cair. Alasan: siklus nyata adalah
-     * pengajuan LPJ akhir bulan lalu cair awal bulan berikutnya, kemudian
-     * belanja dan ditutup SPJ lagi di bulan yang sama (cair sebelum akhir
-     * bulan). Menghitung per tanggal cair akan memindahkan putaran ke bulan
-     * berikutnya dan membuat batas 2x sebulan tidak pernah tercapai.
+     * Basis bulan untuk aturan (2) = **tanggal cair** (COALESCE(tanggal_cair,
+     * tanggal)). Keputusan ini disengaja: LPJ akhir bulan dicairkan awal/pertengahan
+     * bulan berikutnya, lalu belanja dan SPJ lagi hingga cair sebelum akhir bulan
+     * yang sama — sehingga satu bulan bisa berisi 2x PUTARAN CAIR. GU yang belum
+     * cair belum punya tanggal_cair dan dihitung pada tanggal pengajuannya.
      *
      * Dana UP/GU yang tidak terpakai menjadi GU berikutnya atau TU; kelebihan
      * di atas plafon pada satu pengajuan wajib dicatat sebagai TU.
@@ -285,17 +284,19 @@ class KasBank
      * Dipanggil dari seluruh jalur yang bisa MENAMBAH kas UP/GU: create()
      * (cair maupun menunggu_cair) dan update().
      *
+     * @param string   $tanggalEfektif tanggal cair; untuk GU yang belum cair
+     *                            pemanggil mengirim tanggal pengajuan
      * @param int|null $kecualiId baris yang sedang diedit — dikeluarkan dulu
      *                            agar tidak dihitung ganda
      * @throws \RuntimeException bila melebihi plafon atau putaran bulan penuh
      */
     private function assertPlafonUpGu(
         float $nominalBaru,
-        string $tanggal,
+        string $tanggalEfektif,
         ?float $plafond = null,
         ?int $kecualiId = null
     ): void {
-        $time  = strtotime($tanggal) ?: time();
+        $time  = strtotime($tanggalEfektif) ?: time();
         $bulan = (int) date('m', $time);
         $tahun = (int) date('Y', $time);
         $plafond ??= $this->getPlafonUp($tahun);
@@ -310,15 +311,15 @@ class KasBank
             ));
         }
 
-        // (2) Maksimal MAX_GU_PER_BULAN GU per bulan anggaran.
+        // (2) Maksimal MAX_GU_PER_BULAN GU per bulan (basis tanggal cair).
         $stmtJumlah = $this->db->prepare("
             SELECT COUNT(*)
             FROM kas_bank
             WHERE jenis = 'gu'
               AND arah = 'masuk'
               AND jenis_dana = 'UP_GU'
-              AND MONTH(tanggal) = :bulan
-              AND YEAR(tanggal) = :tahun
+              AND MONTH(COALESCE(tanggal_cair, tanggal)) = :bulan
+              AND YEAR(COALESCE(tanggal_cair, tanggal)) = :tahun
               " . ($kecualiId !== null ? 'AND id <> :kecuali' : '') . "
         ");
         $paramsJumlah = [':bulan' => $bulan, ':tahun' => $tahun];
@@ -367,7 +368,7 @@ class KasBank
 
             // Edit bisa menaikkan nominal dana operasional melewati plafon.
             if ($jenisDana === 'UP_GU' && $arah === 'masuk') {
-                $this->assertPlafonUpGu($nominal, $tanggal, null, $id);
+                $this->assertPlafonUpGu($nominal, (string) ($tanggalCair ?? $tanggal), null, $id);
             }
 
             $stmt = $this->db->prepare("
@@ -552,7 +553,49 @@ class KasBank
             // 5. Proyeksi Saldo Kas setelah GU yang menunggu cair masuk
             $proyeksiKasSetelahCair = $saldoKasSaatIni + $guMenungguCair;
 
-            // 6. Belanja bulan ini yang siap di-SPJ-kan untuk pengajuan GU berikutnya
+            // 6. Belanja terverifikasi yang BELUM diganti GU (potensi GU
+            //    berikutnya). Hanya belanja setelah batas GU terakhir pada
+            //    periode ini, dan tidak memuat belanja yang sudah masuk pengajuan
+            //    GU mana pun (pengajuan_gu_id IS NULL). Belanja dari dana TU
+            //    dikecualikan karena TU ditutup lewat setoran, bukan GU.
+            $awalBulan = sprintf('%04d-%02d-01', $tahun, $bulan);
+            // Batas "GU terakhir" = tanggal GU DIAJUKAN, bukan tanggal cair:
+            // belanja setelah SPJ itu ditutup memang milik putaran berikutnya,
+            // sedangkan belanja yang sudah tercakup dikecualikan oleh
+            // pengajuan_gu_id IS NULL di bawah.
+            $stmtGuTerakhir = $this->db->prepare("
+                SELECT tanggal
+                FROM kas_bank
+                WHERE jenis = 'gu' AND arah = 'masuk' AND jenis_dana = 'UP_GU'
+                  AND COALESCE(tanggal_cair, tanggal) <= :cutoff
+                ORDER BY tanggal DESC, id DESC
+                LIMIT 1
+            ");
+            $stmtGuTerakhir->execute([':cutoff' => $cutoff]);
+            $tglGuTerakhir = $stmtGuTerakhir->fetchColumn() ?: null;
+
+            $bawahBelanja = $awalBulan;
+            if ($tglGuTerakhir !== null && $tglGuTerakhir > $bawahBelanja) {
+                $bawahBelanja = (string) $tglGuTerakhir;
+            }
+
+            $stmtBelanjaBelum = $this->db->prepare("
+                SELECT COALESCE(SUM(nilai), 0) AS total, COUNT(*) AS jml
+                FROM transaksi
+                WHERE status = 'diverifikasi'
+                  AND sumber_dana = 'UP'
+                  AND pengajuan_gu_id IS NULL
+                  AND pengajuan_tu_id IS NULL
+                  AND COALESCE(tanggal_lunas_dibayar, DATE(diverifikasi_at), tanggal) >= :bawah
+                  AND COALESCE(tanggal_lunas_dibayar, DATE(diverifikasi_at), tanggal) <= :cutoff
+            ");
+            $stmtBelanjaBelum->execute([':bawah' => $bawahBelanja, ':cutoff' => $cutoff]);
+            $belanjaBelumRow      = $stmtBelanjaBelum->fetch(PDO::FETCH_ASSOC) ?: [];
+            $belanjaBelumDiganti  = (float) ($belanjaBelumRow['total'] ?? 0);
+            $belanjaBelumJumlah   = (int) ($belanjaBelumRow['jml'] ?? 0);
+
+            // Baris "Belanja Bulan Ini" tetap memakai rekap periode berjalan
+            // (bukan hanya setelah GU terakhir) untuk tabel rincian.
             $belanjaSiapGu = $totalPengeluaranDiverifikasi;
 
             // 7. Komposisi saldo kas s/d cutoff:
@@ -593,21 +636,31 @@ class KasBank
             // 8. Realisasi GU bulan berjalan = SUM nilai GU yang BENAR-BENAR
             //    diajukan (kas_bank jenis 'gu'), bukan plafon dan bukan total
             //    belanja. Nilai tiap GU dihitung dari SPJ, jadi bisa di bawah
-            //    plafon. Status 'menunggu_cair' dan 'cair' sama-sama dihitung:
-            //    begitu diajukan, jatah putaran bulan itu sudah terpakai.
-            //    Basis bulan = tanggal pengajuan (lihat assertPlafonUpGu).
+            //    plafon. Status menunggu_cair & cair sama-sama dihitung: begitu
+            //    diajukan, jatah putaran bulan itu sudah terpakai.
+            //
+            //    Basis bulan = TANGGAL CAIR (COALESCE(tanggal_cair, tanggal)).
+            //    Keputusan ini disengaja: siklus nyata adalah pengajuan LPJ akhir
+            //    bulan lalu cair awal bulan berikutnya, kemudian belanja dan
+            //    ditutup SPJ lagi hingga cair sebelum akhir bulan yang sama —
+            //    artinya satu bulan bisa berisi 2x CAIR GU. GU yang belum cair
+            //    belum punya tanggal_cair sehingga jatuh ke tanggal pengajuan.
+            //    Aturan 2 putaran per bulan (assertPlafonUpGu) memakai basis ini.
             //    TU dihitung terpisah dan tidak mengurangi kapasitas GU.
             $stmtGuBulan = $this->db->prepare("
-                SELECT COALESCE(SUM(nominal), 0)
+                SELECT COALESCE(SUM(nominal), 0) AS total, COUNT(*) AS jml
                 FROM kas_bank
                 WHERE jenis = 'gu'
                   AND arah = 'masuk'
                   AND jenis_dana = 'UP_GU'
-                  AND MONTH(tanggal) = :bulan
-                  AND YEAR(tanggal) = :tahun
+                  AND MONTH(COALESCE(tanggal_cair, tanggal)) = :bulan
+                  AND YEAR(COALESCE(tanggal_cair, tanggal)) = :tahun
+                  AND COALESCE(tanggal_cair, tanggal) <= :cutoff
             ");
-            $stmtGuBulan->execute([':bulan' => $bulan, ':tahun' => $tahun]);
-            $realisasiGu = (float) $stmtGuBulan->fetchColumn();
+            $stmtGuBulan->execute([':bulan' => $bulan, ':tahun' => $tahun, ':cutoff' => $cutoff]);
+            $guBulanRow    = $stmtGuBulan->fetch(PDO::FETCH_ASSOC) ?: [];
+            $realisasiGu   = (float) ($guBulanRow['total'] ?? 0);
+            $jumlahGuBulan = (int) ($guBulanRow['jml'] ?? 0);
 
             // Realisasi TU bulan berjalan: belanja yang dibayar dari dana TU.
             $stmtTuBulan = $this->db->prepare("
@@ -623,10 +676,26 @@ class KasBank
             $realisasiTu = (float) $stmtTuBulan->fetchColumn();
 
             // 9. Kapasitas bulanan = plafon × maksimal putaran (batas teoretis).
-            //    Terpakai = realisasi GU nyata, sehingga sisa kapasitas dihitung
-            //    dari nilai GU yang benar-benar diajukan.
+            //    Potensi GU berikutnya = min(belanja belum diganti, plafon),
+            //    hanya bila putaran bulan ini masih tersedia. Nilai final GU
+            //    tetap mengikuti SPJ yang benar-benar diajukan.
             $kapasitasPlafon  = $plafondUp * self::MAX_GU_PER_BULAN;
             $terpakaiPlafonUp = $realisasiGu;
+
+            $sisaPutaranGu    = max(0, self::MAX_GU_PER_BULAN - $jumlahGuBulan);
+            $potensiGu        = $sisaPutaranGu > 0 ? min($belanjaBelumDiganti, $plafondUp) : 0.0;
+            // Belanja yang tidak muat di putaran berikutnya (di atas plafon).
+            $belanjaLebihPlafon = $belanjaBelumDiganti > $plafondUp
+                ? $belanjaBelumDiganti - $plafondUp
+                : 0.0;
+
+            $proyeksiTerpakai = min($kapasitasPlafon, $realisasiGu + $potensiGu);
+            $proyeksiSisa     = $kapasitasPlafon - $proyeksiTerpakai;
+
+            // Rekonsiliasi: dengan asumsi dana UP awal = plafon dan TU tidak
+            // terpakai, saldo seharusnya = plafon − belanja belum diganti.
+            $saldoSeharusnya = $plafondUp - $belanjaBelumDiganti;
+            $selisihRekonsiliasi = $saldoKasSaatIni - $saldoSeharusnya;
 
             return [
                 'bulan'                          => $bulan,
@@ -656,6 +725,19 @@ class KasBank
                 // Realisasi bulan berjalan untuk segmen progress (GU vs TU).
                 'realisasi_gu'                   => $realisasiGu,
                 'realisasi_tu'                   => $realisasiTu,
+                // Potensi GU berikutnya = min(belanja belum diganti, plafon).
+                // Perkiraan, bukan realisasi; nilai final mengikuti SPJ.
+                'jumlah_gu_bulan'                => $jumlahGuBulan,
+                'sisa_putaran_gu'                => $sisaPutaranGu,
+                'belanja_belum_diganti'          => $belanjaBelumDiganti,
+                'belanja_belum_diganti_jumlah'   => $belanjaBelumJumlah,
+                'batas_belanja'                  => $bawahBelanja,
+                'belanja_lebih_plafon'           => $belanjaLebihPlafon,
+                'potensi_gu'                     => $potensiGu,
+                'proyeksi_terpakai'              => $proyeksiTerpakai,
+                'proyeksi_sisa'                  => $proyeksiSisa,
+                'selisih_rekonsiliasi'           => $selisihRekonsiliasi,
+                'saldo_seharusnya'               => $saldoSeharusnya,
                 'cutoff'                         => $cutoff,
                 'baseline_tanggal'               => $baselineTanggal,
                 'baseline_nominal'               => $baselineNominal,
@@ -681,12 +763,23 @@ class KasBank
                 'proyeksi_kas_setelah_cair'      => 0,
                 'dana_tu_di_kas'                 => 0,
                 'dana_gu_di_kas'                 => 0,
-                'siklus_gu'                      => 1,
-                'kapasitas_plafon'               => $plafondUp,
+                'siklus_gu'                      => self::MAX_GU_PER_BULAN,
+                'kapasitas_plafon'               => $plafondUp * self::MAX_GU_PER_BULAN,
                 'terpakai_plafon_up'             => 0,
-                'sisa_plafon_up'                 => $plafondUp,
+                'sisa_plafon_up'                 => $plafondUp * self::MAX_GU_PER_BULAN,
                 'realisasi_gu'                   => 0,
                 'realisasi_tu'                   => 0,
+                'jumlah_gu_bulan'                => 0,
+                'sisa_putaran_gu'                => self::MAX_GU_PER_BULAN,
+                'belanja_belum_diganti'          => 0,
+                'belanja_belum_diganti_jumlah'   => 0,
+                'batas_belanja'                  => sprintf('%04d-%02d-01', $tahun, $bulan),
+                'belanja_lebih_plafon'           => 0,
+                'potensi_gu'                     => 0,
+                'proyeksi_terpakai'              => 0,
+                'proyeksi_sisa'                  => $plafondUp * self::MAX_GU_PER_BULAN,
+                'selisih_rekonsiliasi'           => 0,
+                'saldo_seharusnya'               => 0,
                 'cutoff'                         => sprintf('%04d-%02d-01', $tahun, $bulan),
                 'baseline_tanggal'               => null,
                 'baseline_nominal'               => 0.0,

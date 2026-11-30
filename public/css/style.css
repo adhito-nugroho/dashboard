@@ -3273,6 +3273,19 @@ select:disabled { cursor: not-allowed; }
 .kb-page .kb-progress__bar--gu { background: var(--status-success); }
 .kb-page .kb-progress__bar--tu { background: var(--status-warning); }
 
+/* Potensi GU berikutnya: perkiraan, belum diajukan. Garis miring pucat agar
+   tidak terbaca sebagai realisasi. */
+.kb-page .kb-progress__bar--potensi {
+    background: repeating-linear-gradient(
+        45deg,
+        #bbf7d0 0,
+        #bbf7d0 4px,
+        #e7f8ee 4px,
+        #e7f8ee 8px
+    );
+    border-left: 1px dashed var(--status-success);
+}
+
 /* Penanda batas satu putaran plafon saat sebulan berisi lebih dari satu GU. */
 .kb-page .kb-progress--siklus { position: relative; }
 
