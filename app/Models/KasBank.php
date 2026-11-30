@@ -613,9 +613,8 @@ class KasBank
 
             $terpakaiPlafonUp = max(0.0, $danaGuDiKas) + $guMenungguCair + $belanjaBelumGu;
 
-            // 9. Realisasi GU vs TU untuk segmen progress. Dibatasi tahun
-            //    anggaran terpilih: plafon berlaku per tahun, sedangkan belanja
-            //    UP setahun bisa melebihi plafon karena UP diganti berulang GU.
+            // 9. Realisasi GU vs TU untuk segmen progress — hanya BULAN berjalan
+            //    (bukan setahun), mengikuti periode yang sedang dibuka.
             //    Realisasi GU = belanja bersumber UP (kantong operasional);
             //    realisasi TU = belanja yang dibayar dari pengajuan TU.
             $stmtRealisasi = $this->db->prepare("
@@ -626,10 +625,11 @@ class KasBank
                                       THEN nilai ELSE 0 END), 0) AS tu
                 FROM transaksi
                 WHERE status = 'diverifikasi'
+                  AND MONTH(COALESCE(tanggal_lunas_dibayar, DATE(diverifikasi_at), tanggal)) = :bulan
                   AND YEAR(COALESCE(tanggal_lunas_dibayar, DATE(diverifikasi_at), tanggal)) = :tahun
                   AND COALESCE(tanggal_lunas_dibayar, DATE(diverifikasi_at), tanggal) <= :cutoff
             ");
-            $stmtRealisasi->execute([':tahun' => $tahun, ':cutoff' => $cutoff]);
+            $stmtRealisasi->execute([':bulan' => $bulan, ':tahun' => $tahun, ':cutoff' => $cutoff]);
             $realisasiRow    = $stmtRealisasi->fetch(PDO::FETCH_ASSOC) ?: [];
             $realisasiGu     = (float) ($realisasiRow['gu'] ?? 0);
             $realisasiTu     = (float) ($realisasiRow['tu'] ?? 0);

@@ -184,7 +184,7 @@ $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
         </div>
 
         <div class="kb-progress kb-progress--split" role="img"
-             aria-label="Komposisi realisasi GU <?= rp($realisasiGu) ?> dan TU <?= rp($realisasiTu) ?> tahun <?= (int) $tahun ?>">
+             aria-label="Komposisi realisasi GU <?= rp($realisasiGu) ?> dan TU <?= rp($realisasiTu) ?> bulan <?= htmlspecialchars($bulanTampil) ?> <?= (int) $tahun ?>">
             <?php if ($totalRealisasi > 0): ?>
                 <div class="kb-progress__bar kb-progress__bar--gu" style="width: <?= number_format($pctGu, 2, '.', '') ?>%;"></div>
                 <div class="kb-progress__bar kb-progress__bar--tu" style="width: <?= number_format($pctTu, 2, '.', '') ?>%;"></div>
@@ -196,6 +196,7 @@ $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
                 Realisasi GU <strong class="font-monospace text-dark"><?= rp($realisasiGu) ?></strong>
                 <span class="ms-2"><span class="kb-legend__dot kb-legend__dot--tu"></span>
                 Realisasi TU <strong class="font-monospace text-dark"><?= rp($realisasiTu) ?></strong></span>
+                <span class="text-muted">(<?= htmlspecialchars($bulanTampil) ?> <?= (int) $tahun ?>)</span>
             </span>
             <span>Plafon terpakai <?= number_format($pctPlafon, 1, ',', '.') ?>%
                 · <?= $sisaPlafon < 0 ? 'Kelebihan ' . rp(abs($sisaPlafon)) : 'Sisa ' . rp($sisaPlafon) ?></span>
