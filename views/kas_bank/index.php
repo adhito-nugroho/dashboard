@@ -21,19 +21,18 @@ $danaGuDiKas    = (float) $ringkasan['dana_gu_di_kas'];
 $plafondUp      = (float) $ringkasan['plafond_up'];
 $terpakaiPlafon = (float) $ringkasan['terpakai_plafon_up'];
 $sisaPlafon     = (float) $ringkasan['sisa_plafon_up'];
-// Plafon dihitung per putaran GU: bulan ini bisa 1x atau 2x (bila belanja
-// melebihi plafon), sehingga kapasitasnya plafon × jumlah putaran.
-$siklusGu         = max(1, (int) $ringkasan['siklus_gu']);
-$kapasitasPlafon  = (float) $ringkasan['kapasitas_plafon'];
-$pctPlafon        = $kapasitasPlafon > 0 ? min(100, max(0, $terpakaiPlafon / $kapasitasPlafon * 100)) : 0;
+// Plafon = batas SATU putaran GU. Kapasitas bulanan = plafon × maksimal
+// putaran (batas teoretis). Terpakai = realisasi GU nyata (SUM nilai GU),
+// bukan plafon — nilai tiap GU dihitung dari SPJ sehingga bisa di bawah plafon.
+$siklusGu        = max(1, (int) $ringkasan['siklus_gu']);
+$kapasitasPlafon = (float) $ringkasan['kapasitas_plafon'];
+$pctPlafon       = $kapasitasPlafon > 0 ? min(100, max(0, $terpakaiPlafon / $kapasitasPlafon * 100)) : 0;
 
-// Progress bar menggambarkan komposisi realisasi GU vs TU bulan berjalan.
-$realisasiGu    = (float) $ringkasan['realisasi_gu'];
-$realisasiTu    = (float) $ringkasan['realisasi_tu'];
-$totalRealisasi = $realisasiGu + $realisasiTu;
-$skalaBar       = max($kapasitasPlafon, $totalRealisasi);
-$pctGu          = $skalaBar > 0 ? $realisasiGu / $skalaBar * 100 : 0;
-$pctTu          = $skalaBar > 0 ? $realisasiTu / $skalaBar * 100 : 0;
+// Bar: panjang = kapasitas bulanan (skala tetap), segmen hijau = realisasi GU.
+// TU TIDAK dijumlahkan ke GU dan TIDAK ikut skala ini (jalur dana terpisah).
+$realisasiGu = (float) $ringkasan['realisasi_gu'];
+$realisasiTu = (float) $ringkasan['realisasi_tu'];
+$pctGu       = $kapasitasPlafon > 0 ? min(100, $realisasiGu / $kapasitasPlafon * 100) : 0;
 
 // Proyeksi hanya berbeda dari saldo bila ada GU menunggu cair.
 $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
@@ -164,10 +163,8 @@ $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
                 <span class="kb-plafon__label">
                     Plafon UP/GU <?= (int) $tahun ?>:
                     <span class="kb-plafon__value font-monospace text-dark"><?= rp($plafondUp) ?></span>
-                    <?php if ($siklusGu > 1): ?>
-                        <span class="text-muted">× <?= $siklusGu ?> putaran =
-                            <span class="font-monospace text-dark"><?= rp($kapasitasPlafon) ?></span></span>
-                    <?php endif; ?>
+                    <span class="text-muted">/ putaran · maks <?= $siklusGu ?> putaran =
+                        <span class="font-monospace text-dark"><?= rp($kapasitasPlafon) ?></span></span>
                 </span>
                 <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2"
                         style="font-size:0.75rem;" data-bs-toggle="modal" data-bs-target="#modalPlafonUp">
@@ -175,7 +172,7 @@ $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
                 </button>
             </div>
             <div class="d-flex align-items-center gap-3 flex-wrap small">
-                <span class="text-muted">Terpakai (realisasi GU <?= htmlspecialchars($bulanTampil) ?>)
+                <span class="text-muted">Realisasi GU <?= htmlspecialchars($bulanTampil) ?>
                     <strong class="font-monospace text-dark"><?= rp($terpakaiPlafon) ?></strong>
                 </span>
                 <span class="text-muted">Sisa kapasitas
@@ -185,25 +182,20 @@ $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
         </div>
 
         <div class="kb-progress kb-progress--split kb-progress--siklus" role="img"
-             aria-label="Realisasi GU <?= rp($realisasiGu) ?> (<?= $siklusGu ?> putaran) dan TU <?= rp($realisasiTu) ?> bulan <?= htmlspecialchars($bulanTampil) ?> <?= (int) $tahun ?>">
-            <?php if ($skalaBar > 0): ?>
-                <div class="kb-progress__bar kb-progress__bar--gu" style="width: <?= number_format($pctGu, 2, '.', '') ?>%;"></div>
-                <div class="kb-progress__bar kb-progress__bar--tu" style="width: <?= number_format($pctTu, 2, '.', '') ?>%;"></div>
-                <?php for ($i = 1; $i < $siklusGu; $i++): ?>
-                    <span class="kb-progress__mark" style="left: <?= number_format($i * $plafondUp / $skalaBar * 100, 2, '.', '') ?>%;"></span>
-                <?php endfor; ?>
-            <?php endif; ?>
+             aria-label="Realisasi GU <?= rp($realisasiGu) ?> dari kapasitas <?= rp($kapasitasPlafon) ?> bulan <?= htmlspecialchars($bulanTampil) ?> <?= (int) $tahun ?>">
+            <div class="kb-progress__bar kb-progress__bar--gu" style="width: <?= number_format($pctGu, 2, '.', '') ?>%;"></div>
+            <?php for ($i = 1; $i < $siklusGu; $i++): ?>
+                <span class="kb-progress__mark" style="left: <?= number_format($i * 100 / $siklusGu, 2, '.', '') ?>%;"></span>
+            <?php endfor; ?>
         </div>
         <div class="d-flex justify-content-between small text-muted mt-1 flex-wrap gap-2">
             <span class="kb-legend">
                 <span class="kb-legend__dot kb-legend__dot--gu"></span>
                 Realisasi GU <strong class="font-monospace text-dark"><?= rp($realisasiGu) ?></strong>
-                <?php if ($siklusGu > 1): ?>
-                    <span class="badge bg-success-subtle text-success border border-success-subtle"><?= $siklusGu ?>× GU</span>
-                <?php endif; ?>
+                <span class="text-muted">dari <?= rp($kapasitasPlafon) ?></span>
                 <span class="ms-2"><span class="kb-legend__dot kb-legend__dot--tu"></span>
                 Realisasi TU <strong class="font-monospace text-dark"><?= rp($realisasiTu) ?></strong></span>
-                <span class="text-muted">(<?= htmlspecialchars($bulanTampil) ?> <?= (int) $tahun ?>)</span>
+                <span class="text-muted">(di luar plafon GU)</span>
             </span>
             <span>Kapasitas terpakai <?= number_format($pctPlafon, 1, ',', '.') ?>%
                 · <?= $sisaPlafon < 0 ? 'Kelebihan ' . rp(abs($sisaPlafon)) : 'Sisa ' . rp($sisaPlafon) ?></span>

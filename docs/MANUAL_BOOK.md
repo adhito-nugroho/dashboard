@@ -989,11 +989,13 @@ Komposisi dana dipisahkan menjadi:
 
 Dana UP/GU tidak boleh melebihi plafon **Rp 84.117.000 per putaran**. Nilai plafon disimpan per tahun anggaran di tabel `plafon_up` dan dapat diubah dari halaman Kas & Bank (tombol **Ubah** di ribbon plafon). Tahun yang belum diatur memakai nilai default Rp 84.117.000.
 
-Plafon UP/GU berlaku **per putaran GU** (satu pasang pencairan UP/GU), bukan per bulan. Dalam satu bulan bisa ada satu putaran, atau dua bila diperlukan. Karena itu kapasitas pemakaian bulan berjalan = plafon × jumlah putaran, dan jumlah putaran ditentukan dari realisasi GU bulan itu (mis. realisasi Rp 149.000.000 dengan plafon Rp 84.117.000 berarti 2 putaran, kapasitas Rp 168.234.000). Panel plafon menampilkan kapasitas tersebut beserta sisa kapasitasnya; badge peringatan hanya muncul bila realisasi melampaui kapasitas seluruh putaran (putaran berikutnya perlu diajukan).
+Plafon adalah **batas maksimal satu putaran GU**, bukan nilai yang selalu cair. Nilai setiap GU dihitung dari belanja terverifikasi yang diajukan lewat SPJ (`nilai GU = min(total belanja yang belum diganti, plafon)`), sehingga hampir selalu sedikit di bawah plafon. Maksimal **2 putaran GU per bulan** (dihitung dari tanggal pengajuan), sehingga kapasitas bulanan = plafon × 2 = Rp 168.234.000 — batas teoretis, bukan saldo dan bukan target.
 
-Progress bar di panel plafon menampilkan **komposisi realisasi bulan berjalan** (mengikuti filter Bulan/Tahun di atas): segmen hijau = realisasi GU (belanja bersumber UP), segmen kuning = realisasi TU (belanja yang dibayar dari pengajuan TU). Bila lebih dari satu putaran, muncul badge **N× GU** dan garis putih pada bar menandai batas tiap putaran (setiap kelipatan plafon).
+Contoh November 2026: GU #1 Rp 84.078.438 + GU #2 Rp 73.145.582 = realisasi GU **Rp 157.224.020** (bukan 2 × Rp 84.117.000 = Rp 168.234.000). Sisa kapasitas Rp 11.009.980 dan kapasitas terpakai 93,5%. Pengajuan GU ke-3 pada bulan yang sama ditolak.
 
-Bila sebuah penerimaan UP/GU akan membuat totalnya melebihi plafon, aplikasi menolak dan menyebutkan nominal kelebihan yang harus dicatat sebagai **TU (Tambah Uang)**. Aturan ini berlaku baik saat mencatat penerimaan, mengedit nominal, maupun saat GU yang menunggu cair ditandai cair.
+Dana **TU (Tambah Uang)** adalah jalur terpisah: tidak dihitung terhadap plafon UP/GU dan tidak mengurangi kapasitas GU. TU ditampilkan sendiri (mis. November 2026: Rp 411.204.502).
+
+Bila nilai satu GU melebihi plafon per putaran, aplikasi menolak dan menyarankan mengajukan sebagian sebagai GU berikutnya atau mencatat kelebihan sebagai **TU (Tambah Uang)**. Aturan ini berlaku saat mencatat GU maupun saat mengedit nominalnya.
 
 ## 12.7 Potensi Ganti Uang (GU)
 

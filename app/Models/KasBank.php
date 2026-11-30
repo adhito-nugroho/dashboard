@@ -12,6 +12,13 @@ class KasBank
     private PDO $db;
     public const DEFAULT_PLAFOND_UP = 84117000.00;
 
+    /**
+     * Maksimal putaran GU per bulan. Plafon hanya batas per putaran, jadi
+     * kapasitas bulanan = plafon × MAX_GU_PER_BULAN — batas teoretis, bukan
+     * nilai yang otomatis cair.
+     */
+    public const MAX_GU_PER_BULAN = 2;
+
     public function __construct(PDO $db)
     {
         $this->db = $db;
@@ -228,11 +235,10 @@ class KasBank
             $arah      = in_array($arah, ['masuk', 'keluar'], true) ? $arah : 'masuk';
             $jenisDana = in_array($jenisDana, ['UP_GU', 'TU'], true) ? $jenisDana : 'UP_GU';
 
-            // Dana operasional tidak boleh melebihi plafon UP/GU — baik saat
-            // dicatat langsung cair maupun saat diajukan (akan cair nanti,
-            // dicek juga di tandaiCair()).
+            // Aturan GU dihitung per tanggal pengajuan, bukan tanggal cair
+            // (lihat assertPlafonUpGu).
             if ($jenisDana === 'UP_GU' && $arah === 'masuk') {
-                $this->assertPlafonUpGu($nominal, (string) ($tanggalCair ?? $tanggal));
+                $this->assertPlafonUpGu($nominal, $tanggal);
             }
 
             $stmt = $this->db->prepare("
@@ -261,17 +267,27 @@ class KasBank
     }
 
     /**
-     * Dana UP/GU tidak boleh melebihi plafon — kelebihannya wajib dicatat
-     * sebagai TU (Tambah Uang). Dilempar sebagai exception agar input
-     * ditolak, bukan sekadar diperingatkan.
+     * Aturan GU per putaran:
+     * 1. Satu GU tidak boleh melebihi plafon (plafon = batas per putaran).
+     * 2. Maksimal MAX_GU_PER_BULAN GU dalam satu bulan — GU berikutnya ditolak.
+     *
+     * Basis bulan untuk aturan (2) = **tanggal pengajuan** (kolom
+     * kas_bank.tanggal), bukan tanggal cair. Alasan: siklus nyata adalah
+     * pengajuan LPJ akhir bulan lalu cair awal bulan berikutnya, kemudian
+     * belanja dan ditutup SPJ lagi di bulan yang sama (cair sebelum akhir
+     * bulan). Menghitung per tanggal cair akan memindahkan putaran ke bulan
+     * berikutnya dan membuat batas 2x sebulan tidak pernah tercapai.
+     *
+     * Dana UP/GU yang tidak terpakai menjadi GU berikutnya atau TU; kelebihan
+     * di atas plafon pada satu pengajuan wajib dicatat sebagai TU.
+     * Dilempar sebagai exception agar input ditolak, bukan sekadar peringatan.
      *
      * Dipanggil dari seluruh jalur yang bisa MENAMBAH kas UP/GU: create()
-     * saat sudah cair, tandaiCair(), dan update(). Tanpa itu aturan ini bisa
-     * dilewati lewat alur normal GU (diajukan dulu, cair belakangan).
+     * (cair maupun menunggu_cair) dan update().
      *
-     * @param int|null $kecualiId baris yang sedang diedit — kontribusinya
-     *                            dikeluarkan dulu agar tidak dihitung ganda
-     * @throws \RuntimeException bila penerimaan baru melampaui plafon
+     * @param int|null $kecualiId baris yang sedang diedit — dikeluarkan dulu
+     *                            agar tidak dihitung ganda
+     * @throws \RuntimeException bila melebihi plafon atau putaran bulan penuh
      */
     private function assertPlafonUpGu(
         float $nominalBaru,
@@ -284,53 +300,42 @@ class KasBank
         $tahun = (int) date('Y', $time);
         $plafond ??= $this->getPlafonUp($tahun);
 
-        $ringkasan = $this->getRingkasan($bulan, $tahun, $plafond);
-        $saldoGu   = max(0.0, (float) $ringkasan['dana_gu_di_kas']);
+        // (1) Satu GU tidak boleh melebihi plafon.
+        if ($nominalBaru > $plafond + 0.01) {
+            throw new \RuntimeException(sprintf(
+                'Nilai GU Rp %s melebihi plafon Rp %s per putaran. '
+                . 'Ajukan sebagian sebagai GU berikutnya, atau catat kelebihan sebagai TU (Tambah Uang).',
+                number_format($nominalBaru, 0, ',', '.'),
+                number_format($plafond, 0, ',', '.')
+            ));
+        }
 
-        // GU yang masih menunggu cair belum masuk saldo, tapi sudah komitmen:
-        // dua pengajuan terpisah bisa lolos sendiri-sendiri lalu bersama-sama
-        // melewati plafon kalau tidak ikut dihitung.
-        $stmtPending = $this->db->prepare("
-            SELECT COALESCE(SUM(nominal), 0)
+        // (2) Maksimal MAX_GU_PER_BULAN GU per bulan anggaran.
+        $stmtJumlah = $this->db->prepare("
+            SELECT COUNT(*)
             FROM kas_bank
-            WHERE status = 'menunggu_cair'
+            WHERE jenis = 'gu'
               AND arah = 'masuk'
               AND jenis_dana = 'UP_GU'
-              AND COALESCE(tanggal_cair, tanggal) <= :batas
+              AND MONTH(tanggal) = :bulan
+              AND YEAR(tanggal) = :tahun
+              " . ($kecualiId !== null ? 'AND id <> :kecuali' : '') . "
         ");
-        $stmtPending->execute([':batas' => (string) $tanggal]);
-        $komitmen = (float) $stmtPending->fetchColumn();
-
-        // Baris yang diedit/dicairkan sudah ikut terhitung di salah satu
-        // keranjang — keluarkan dulu agar tidak dihitung ganda.
+        $paramsJumlah = [':bulan' => $bulan, ':tahun' => $tahun];
         if ($kecualiId !== null) {
-            $lama = $this->getById($kecualiId);
-            if ($lama
-                && ($lama['arah'] ?? 'masuk') === 'masuk'
-                && ($lama['jenis_dana'] ?? 'UP_GU') === 'UP_GU'
-            ) {
-                if (($lama['status'] ?? '') === 'cair') {
-                    $saldoGu = max(0.0, $saldoGu - (float) $lama['nominal']);
-                } elseif (($lama['status'] ?? '') === 'menunggu_cair') {
-                    $komitmen = max(0.0, $komitmen - (float) $lama['nominal']);
-                }
-            }
+            $paramsJumlah[':kecuali'] = $kecualiId;
         }
+        $stmtJumlah->execute($paramsJumlah);
+        $sudahAda = (int) $stmtJumlah->fetchColumn();
 
-        $setelah = $saldoGu + $komitmen + $nominalBaru;
-        if ($setelah <= $plafond + 0.01) {
-            return;
+        if ($sudahAda >= self::MAX_GU_PER_BULAN) {
+            throw new \RuntimeException(sprintf(
+                'Bulan ini sudah memiliki %d GU (maksimal %d per bulan). '
+                . 'Pengajuan GU berikutnya dilakukan bulan depan; sisa dana yang tidak terpakai dicatat sebagai TU.',
+                $sudahAda,
+                self::MAX_GU_PER_BULAN
+            ));
         }
-
-        $kelebihan = $setelah - $plafond;
-        throw new \RuntimeException(sprintf(
-            'Penerimaan Rp %s membuat dana UP/GU menjadi Rp %s, melebihi plafon Rp %s. '
-            . 'Catat kelebihan Rp %s sebagai TU (Tambah Uang), bukan GU.',
-            number_format($nominalBaru, 0, ',', '.'),
-            number_format($setelah, 0, ',', '.'),
-            number_format($plafond, 0, ',', '.'),
-            number_format($kelebihan, 0, ',', '.')
-        ));
     }
 
     /**
@@ -361,8 +366,8 @@ class KasBank
             $jenisDana = in_array($jenisDana, ['UP_GU', 'TU'], true) ? $jenisDana : 'UP_GU';
 
             // Edit bisa menaikkan nominal dana operasional melewati plafon.
-            if ($jenisDana === 'UP_GU' && $arah === 'masuk' && $status === 'cair') {
-                $this->assertPlafonUpGu($nominal, (string) $tanggalCair, null, $id);
+            if ($jenisDana === 'UP_GU' && $arah === 'masuk') {
+                $this->assertPlafonUpGu($nominal, $tanggal, null, $id);
             }
 
             $stmt = $this->db->prepare("
@@ -585,36 +590,42 @@ class KasBank
             $danaTuDiKas = max(0.0, $tuMasuk - $tuKeluar - $tuSetor);
             $danaGuDiKas = $saldoKasSaatIni - $danaTuDiKas;
 
-            // 8. Realisasi GU vs TU bulan berjalan (mengikuti periode yang
-            //    dibuka). Plafon membatasi dana yang BEREDAR per putaran GU,
-            //    bukan total belanja sebulan: bila realisasi melebihi plafon,
-            //    bulan itu berisi lebih dari satu putaran GU (2x bila perlu),
-            //    sehingga kapasitasnya plafon × jumlah putaran.
-            //    Realisasi GU = belanja bersumber UP (kantong operasional);
-            //    realisasi TU = belanja yang dibayar dari pengajuan TU.
-            $stmtRealisasi = $this->db->prepare("
-                SELECT
-                    COALESCE(SUM(CASE WHEN sumber_dana = 'UP' AND pengajuan_tu_id IS NULL
-                                      THEN nilai ELSE 0 END), 0) AS gu,
-                    COALESCE(SUM(CASE WHEN pengajuan_tu_id IS NOT NULL
-                                      THEN nilai ELSE 0 END), 0) AS tu
+            // 8. Realisasi GU bulan berjalan = SUM nilai GU yang BENAR-BENAR
+            //    diajukan (kas_bank jenis 'gu'), bukan plafon dan bukan total
+            //    belanja. Nilai tiap GU dihitung dari SPJ, jadi bisa di bawah
+            //    plafon. Status 'menunggu_cair' dan 'cair' sama-sama dihitung:
+            //    begitu diajukan, jatah putaran bulan itu sudah terpakai.
+            //    Basis bulan = tanggal pengajuan (lihat assertPlafonUpGu).
+            //    TU dihitung terpisah dan tidak mengurangi kapasitas GU.
+            $stmtGuBulan = $this->db->prepare("
+                SELECT COALESCE(SUM(nominal), 0)
+                FROM kas_bank
+                WHERE jenis = 'gu'
+                  AND arah = 'masuk'
+                  AND jenis_dana = 'UP_GU'
+                  AND MONTH(tanggal) = :bulan
+                  AND YEAR(tanggal) = :tahun
+            ");
+            $stmtGuBulan->execute([':bulan' => $bulan, ':tahun' => $tahun]);
+            $realisasiGu = (float) $stmtGuBulan->fetchColumn();
+
+            // Realisasi TU bulan berjalan: belanja yang dibayar dari dana TU.
+            $stmtTuBulan = $this->db->prepare("
+                SELECT COALESCE(SUM(nilai), 0)
                 FROM transaksi
                 WHERE status = 'diverifikasi'
+                  AND pengajuan_tu_id IS NOT NULL
                   AND MONTH(COALESCE(tanggal_lunas_dibayar, DATE(diverifikasi_at), tanggal)) = :bulan
                   AND YEAR(COALESCE(tanggal_lunas_dibayar, DATE(diverifikasi_at), tanggal)) = :tahun
                   AND COALESCE(tanggal_lunas_dibayar, DATE(diverifikasi_at), tanggal) <= :cutoff
             ");
-            $stmtRealisasi->execute([':bulan' => $bulan, ':tahun' => $tahun, ':cutoff' => $cutoff]);
-            $realisasiRow    = $stmtRealisasi->fetch(PDO::FETCH_ASSOC) ?: [];
-            $realisasiGu     = (float) ($realisasiRow['gu'] ?? 0);
-            $realisasiTu     = (float) ($realisasiRow['tu'] ?? 0);
+            $stmtTuBulan->execute([':bulan' => $bulan, ':tahun' => $tahun, ':cutoff' => $cutoff]);
+            $realisasiTu = (float) $stmtTuBulan->fetchColumn();
 
-            // 9. Pemakaian plafon = realisasi GU bulan berjalan terhadap
-            //    kapasitas plafon × jumlah putaran. Kelebihan baru terjadi bila
-            //    belanja melebihi kapasitas seluruh putaran (mis. putaran
-            //    berikutnya belum diajukan).
-            $siklusGu         = $plafondUp > 0 ? max(1, (int) ceil($realisasiGu / $plafondUp)) : 1;
-            $kapasitasPlafon  = $plafondUp * $siklusGu;
+            // 9. Kapasitas bulanan = plafon × maksimal putaran (batas teoretis).
+            //    Terpakai = realisasi GU nyata, sehingga sisa kapasitas dihitung
+            //    dari nilai GU yang benar-benar diajukan.
+            $kapasitasPlafon  = $plafondUp * self::MAX_GU_PER_BULAN;
             $terpakaiPlafonUp = $realisasiGu;
 
             return [
@@ -636,9 +647,9 @@ class KasBank
                 'proyeksi_kas_setelah_cair'      => $proyeksiKasSetelahCair,
                 'dana_tu_di_kas'                 => $danaTuDiKas,
                 'dana_gu_di_kas'                 => $danaGuDiKas,
-                // Plafon UP dihitung per putaran GU (pasangan UP/GU), jadi
-                // kapasitas bulan berjalan = plafon × jumlah putaran.
-                'siklus_gu'                      => $siklusGu,
+                // Plafon hanya batas per putaran; kapasitas bulanan =
+                // plafon × MAX_GU_PER_BULAN. Terpakai = realisasi GU nyata.
+                'siklus_gu'                      => self::MAX_GU_PER_BULAN,
                 'kapasitas_plafon'               => $kapasitasPlafon,
                 'terpakai_plafon_up'             => $terpakaiPlafonUp,
                 'sisa_plafon_up'                 => $kapasitasPlafon - $terpakaiPlafonUp,

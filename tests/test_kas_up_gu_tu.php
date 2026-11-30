@@ -149,23 +149,15 @@ try {
         'proyeksi = saldo kas + GU menunggu cair');
 
     // ── 5. Plafon UP/GU ditegakkan ───────────────────────────────────────
-    echo "\n5. Dana UP/GU tidak boleh melebihi plafon\n";
+    echo "\n5. Nilai satu GU tidak boleh melebihi plafon per putaran\n";
     $plafon    = $kas->getPlafonUp($tahun);
     $ringkasan = $kas->getRingkasan($bulan, $tahun);
 
-    // Plafon dinilai atas saldo + GU yang masih menunggu cair (komitmen),
-    // karena keduanya sama-sama memakai jatah UP. Data riil sudah punya
-    // komitmen, jadi ruang tersisa dihitung dari keadaan nyata.
-    $komitmen = (float) $db->query("
-        SELECT COALESCE(SUM(nominal), 0) FROM kas_bank
-        WHERE status = 'menunggu_cair' AND arah = 'masuk' AND jenis_dana = 'UP_GU'
-    ")->fetchColumn();
-    $terpakai   = max(0.0, (float) $ringkasan['dana_gu_di_kas']) + $komitmen;
-    $sisaRuang  = $plafon - $terpakai;
-    printf("  dana_gu=%.0f komitmen=%.0f sisa_ruang=%.0f plafon=%.0f\n",
-        $ringkasan['dana_gu_di_kas'], $komitmen, $sisaRuang, $plafon);
+    // Plafon hanya batas SATU putaran GU (bukan total dana yang beredar).
+    // Nilai GU berasal dari SPJ, jadi yang diperiksa adalah nominal GU itu.
+    printf("  plafon=%.0f kapasitas_bulanan=%.0f\n", $plafon, $ringkasan['kapasitas_plafon']);
 
-    $nominalLewat = max(1.0, $sisaRuang + 1000000.0);
+    $nominalLewat = $plafon + 1000000.0;
     $ditolak = false;
     $pesan   = '';
     try {
@@ -175,7 +167,7 @@ try {
         $ditolak = true;
         $pesan   = $e->getMessage();
     }
-    ok($ditolak, 'penerimaan UP/GU yang melewati plafon ditolak');
+    ok($ditolak, 'satu GU yang melebihi plafon ditolak');
     ok(str_contains($pesan, 'plafon') && str_contains($pesan, 'TU'),
         'pesan menyebut plafon dan mengarahkan ke TU');
     echo "  Pesan: {$pesan}\n";
@@ -185,60 +177,41 @@ try {
     $createdKas[] = $idTuBesar;
     ok($idTuBesar > 0, 'dana TU tidak dibatasi plafon UP/GU');
 
-    echo "\n5b. Plafon tidak bisa dilewati lewat jalur lain\n";
+    echo "\n5b. Batas jumlah putaran GU\n";
 
-    // Jalur normal GU: diajukan dulu (menunggu_cair), cair belakangan.
-    $ditolakPending = false;
+    // GU pertama dan kedua pada bulan yang sama tetap boleh — plafon bukan
+    // batas total dana beredar, jadi tidak saling menolak.
+    $idGu1 = $kas->create('2026-12-03', 'gu', 'SP2D-GU-1-' . $tag, 'TEST GU putaran 1', $plafon * 0.5, 1, 'menunggu_cair', null, 'masuk', 'UP_GU');
+    $createdKas[] = $idGu1;
+    $idGu2 = $kas->create('2026-12-10', 'gu', 'SP2D-GU-2-' . $tag, 'TEST GU putaran 2', $plafon * 0.5, 1, 'menunggu_cair', null, 'masuk', 'UP_GU');
+    $createdKas[] = $idGu2;
+    ok($idGu1 > 0 && $idGu2 > 0, 'dua GU dalam satu bulan tetap diterima (plafon bukan batas total)');
+
+    // GU ke-3 di bulan yang sama ditolak.
+    $ditolakKetiga = false;
     try {
-        $idPending = $kas->create('2026-12-17', 'gu', 'SP2D-GU-PENDING-' . $tag, 'TEST pengajuan melebihi plafon', $nominalLewat, 1, 'menunggu_cair', null, 'masuk', 'UP_GU');
-        $createdKas[] = $idPending;
+        $idGu3 = $kas->create('2026-12-21', 'gu', 'SP2D-GU-3-' . $tag, 'TEST GU putaran 3', 1000000.0, 1, 'menunggu_cair', null, 'masuk', 'UP_GU');
+        $createdKas[] = $idGu3;
     } catch (RuntimeException $e) {
-        $ditolakPending = true;
+        $ditolakKetiga = true;
     }
-    ok($ditolakPending, 'pengajuan GU (menunggu_cair) yang melebihi plafon ditolak saat dicatat');
+    ok($ditolakKetiga, 'pengajuan GU ke-3 pada bulan yang sama ditolak');
 
-    // Dua pengajuan terpisah yang lolos sendiri-sendiri tidak boleh
-    // bersama-sama melewati plafon.
-    if ($sisaRuang > 2.0) {
-        $separuh = $sisaRuang * 0.6;
-        $idA = $kas->create('2026-12-18', 'gu', 'SP2D-GU-A-' . $tag, 'TEST komitmen A', $separuh, 1, 'menunggu_cair', null, 'masuk', 'UP_GU');
-        $createdKas[] = $idA;
-        $ditolakKomitmen = false;
-        try {
-            $idB = $kas->create('2026-12-18', 'gu', 'SP2D-GU-B-' . $tag, 'TEST komitmen B', $separuh, 1, 'menunggu_cair', null, 'masuk', 'UP_GU');
-            $createdKas[] = $idB;
-        } catch (RuntimeException $e) {
-            $ditolakKomitmen = true;
-        }
-        ok($ditolakKomitmen, 'dua pengajuan menunggu cair tidak bisa melewati plafon bersama-sama');
-    } else {
-        echo "  [SKIP] ruang plafon tersisa terlalu kecil untuk uji komitmen ganda\n";
-    }
-
-    // Edit nominal dana UP/GU juga diperiksa.
+    // Edit nominal tetap diperiksa terhadap plafon per putaran.
     $idEdit = $kas->create('2026-12-19', 'gu', 'SP2D-GU-EDIT-' . $tag, 'TEST edit plafon', 0.0, 1, 'cair', '2026-12-19', 'masuk', 'TU');
     $createdKas[] = $idEdit;
     $ditolakEdit = false;
     try {
-        // Ubah jadi dana UP/GU dengan nominal besar → harus ditolak.
+        // Ubah jadi dana UP/GU dengan nominal melebihi plafon → harus ditolak.
         $kas->update($idEdit, '2026-12-19', 'gu', 'SP2D-GU-EDIT-' . $tag, 'TEST edit plafon', $nominalLewat, 'cair', '2026-12-19', 'masuk', 'UP_GU');
     } catch (RuntimeException $e) {
         $ditolakEdit = true;
     }
-    ok($ditolakEdit, 'edit nominal dana UP/GU yang melewati plafon ditolak');
+    ok($ditolakEdit, 'edit nominal GU yang melebihi plafon ditolak');
 
-    // Mencairkan GU yang sudah dihitung sebagai komitmen tidak mengubah total
-    // pemakaian plafon (komitmen turun, saldo naik) — jadi harus tetap boleh.
-    // Bila plafon sudah terpakai penuh, pengajuan GU baru memang ditolak,
-    // sehingga mekanisme ini hanya bisa diuji saat masih ada ruang.
-    if ($sisaRuang > 1000.0) {
-        $idCair = $kas->create('2026-12-20', 'gu', 'SP2D-GU-CAIR-' . $tag, 'TEST cair plafon', $sisaRuang * 0.5, 1, 'menunggu_cair', null, 'masuk', 'UP_GU');
-        $createdKas[] = $idCair;
-        $okCair = $kas->tandaiCair($idCair, '2026-12-20');
-        ok($okCair === true, 'mencairkan GU yang sudah tercatat sebagai komitmen tetap boleh');
-    } else {
-        echo "  [SKIP] plafon sudah terpakai penuh, tidak ada ruang untuk GU baru\n";
-    }
+    // Mencairkan GU yang sudah tercatat tetap boleh (nominalnya tidak berubah).
+    $okCair = $kas->tandaiCair($idGu1, '2026-12-05');
+    ok($okCair === true, 'mencairkan GU yang sudah tercatat tetap boleh');
 
     // ── 6. Pengingat setor sisa TU 1 bulan ───────────────────────────────
     echo "\n6. Pengingat setor sisa TU\n";

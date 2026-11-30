@@ -49,20 +49,21 @@ assert($ringkasanBefore['saldo_kas_saat_ini'] == $ringkasan['saldo_kas_saat_ini'
     'Saldo kas riil TIDAK boleh bertambah sebelum cair');
 echo "✓ Test 2: Pengajuan GU menunggu cair tidak menambah saldo kas.\n";
 
-// 2b. Aturan plafon: GU yang membuat dana UP/GU melebihi plafon harus ditolak.
+// 2b. Aturan plafon: plafon adalah batas SATU putaran GU, jadi satu GU yang
+//     nilainya melebihi plafon ditolak dan kelebihannya diarahkan ke TU.
 $ditolakPlafon = false;
 try {
     $idLewat = $kasBankModel->create(
         '2026-09-17', 'gu', 'SPJ-GU-TEST-LEWAT', 'TEST LEWAT PLAFON',
-        1000000.00, 1, 'menunggu_cair'
+        $kasBankModel->getPlafonUp(2026) + 1000000.00, 1, 'menunggu_cair'
     );
     $kasBankModel->delete($idLewat);
 } catch (RuntimeException $e) {
     $ditolakPlafon = str_contains($e->getMessage(), 'plafon') && str_contains($e->getMessage(), 'TU');
 }
 assert($ditolakPlafon === true,
-    'Penerimaan UP/GU yang melewati plafon harus ditolak dan diarahkan ke TU');
-echo "✓ Test 2b: Dana UP/GU tidak boleh melebihi plafon; kelebihannya milik TU.\n";
+    'Satu GU yang melebihi plafon harus ditolak dan diarahkan ke TU');
+echo "✓ Test 2b: Nilai satu GU tidak boleh melebihi plafon per putaran.\n";
 
 // 3. Test Cairkan GU tersebut
 $okCair = $kasBankModel->tandaiCair($idSeed, '2026-09-16');
