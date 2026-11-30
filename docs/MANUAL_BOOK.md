@@ -991,14 +991,7 @@ Dana UP/GU tidak boleh melebihi plafon **Rp 84.117.000 per putaran**. Nilai plaf
 
 Plafon adalah **batas maksimal satu putaran GU**, bukan nilai yang selalu cair. Nilai setiap GU dihitung dari belanja terverifikasi yang diajukan lewat SPJ (`nilai GU = min(total belanja yang belum diganti, plafon)`), sehingga hampir selalu sedikit di bawah plafon. Maksimal **2 putaran GU per bulan**, dihitung dari **tanggal cair** (GU yang belum cair dihitung pada tanggal pengajuannya), sehingga kapasitas bulanan = plafon × 2 = Rp 168.234.000 — batas teoretis, bukan saldo dan bukan target.
 
-Panel plafon menampilkan tiga hal:
-- **Terpakai saat ini** = realisasi GU (nilai GU yang sudah diajukan/cair). Contoh November 2026: GU #1 Rp 84.078.438 → 50,0%, sisa Rp 84.155.562.
-- **Potensi GU berikutnya** = `min(belanja terverifikasi belum diganti, plafon)` — perkiraan, belum diajukan; nilai final mengikuti SPJ. Contoh: Rp 84.050.582, sehingga proyeksi menjadi Rp 168.129.020 (99,94%), sisa Rp 104.980.
-- **Proyeksi setelah GU berikutnya** = realisasi + potensi (dipotong kapasitas).
-
-Segmen potensi hanya tampil bila putaran bulan itu masih tersedia; bila sudah 2 putaran, potensi disembunyikan dan pengajuan GU ke-3 ditolak. Bila belanja belum diganti melebihi plafon, potensi dipotong di plafon dan muncul peringatan selisih yang tidak bisa masuk GU putaran ini.
-
-Kartu **"Belanja Terverifikasi, Belum Diganti"** memuat belanja setelah GU terakhir yang belum masuk pengajuan GU mana pun (bukan total belanja sebulan). Bila saldo kas berbeda dari `plafon − belanja belum diganti`, muncul indikator **Selisih rekonsiliasi** (asumsi tidak ada dana TU yang terpakai).
+Ringkasan plafon tidak lagi ditampilkan sebagai panel terpisah. Kartu **"Belanja Terverifikasi, Belum Diganti"** menampilkan belanja setelah GU terakhir yang belum masuk pengajuan GU mana pun (bukan total belanja sebulan); potensi GU berikutnya = `min(angka ini, plafon)`, dan nilai final mengikuti SPJ yang benar-benar diajukan. Tombol **Ubah plafon** pada kartu yang sama membuka pengaturan plafon tahun anggaran; plafon tidak di-hardcode.
 
 Dana **TU (Tambah Uang)** adalah jalur terpisah: tidak dihitung terhadap plafon UP/GU dan tidak mengurangi kapasitas GU. TU ditampilkan sendiri (mis. November 2026: Rp 411.204.502).
 

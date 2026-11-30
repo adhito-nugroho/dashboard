@@ -3241,113 +3241,6 @@ select:disabled { cursor: not-allowed; }
     border-color: var(--gray-200) !important;
 }
 
-/* Panel plafon + progress + stepper */
-.kb-page .kb-plafon { padding: 0.9rem 1.1rem; }
-
-.kb-page .kb-plafon__row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    flex-wrap: wrap;
-}
-
-.kb-page .kb-plafon__label { font-size: var(--fs-sm); color: var(--gray-500); margin: 0; }
-.kb-page .kb-plafon__value { font-weight: 700; }
-
-.kb-page .kb-progress {
-    height: 0.55rem;
-    border-radius: 999px;
-    background: var(--gray-200);
-    overflow: hidden;
-}
-
-/* Bar komposisi realisasi: dua segmen berdampingan (GU + TU). */
-.kb-page .kb-progress--split { display: flex; }
-
-.kb-page .kb-progress__bar {
-    height: 100%;
-    transition: width var(--transition-base);
-}
-
-.kb-page .kb-progress__bar--gu { background: var(--status-success); }
-.kb-page .kb-progress__bar--tu { background: var(--status-warning); }
-
-/* Potensi GU berikutnya: perkiraan, belum diajukan. Garis miring pucat agar
-   tidak terbaca sebagai realisasi. */
-.kb-page .kb-progress__bar--potensi {
-    background: repeating-linear-gradient(
-        45deg,
-        #bbf7d0 0,
-        #bbf7d0 4px,
-        #e7f8ee 4px,
-        #e7f8ee 8px
-    );
-    border-left: 1px dashed var(--status-success);
-}
-
-/* Penanda batas satu putaran plafon saat sebulan berisi lebih dari satu GU. */
-.kb-page .kb-progress--siklus { position: relative; }
-
-.kb-page .kb-progress__mark {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    margin-left: -1px;
-    background: #fff;
-    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.25);
-}
-
-.kb-page .kb-legend {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    flex-wrap: wrap;
-}
-
-.kb-page .kb-legend__dot {
-    display: inline-block;
-    width: 0.6rem;
-    height: 0.6rem;
-    border-radius: 50%;
-    margin-right: 0.15rem;
-    vertical-align: -1px;
-}
-
-.kb-page .kb-legend__dot--gu { background: var(--status-success); }
-.kb-page .kb-legend__dot--tu { background: var(--status-warning); }
-
-.kb-page .kb-stepper {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    flex-wrap: wrap;
-    font-size: var(--fs-xs);
-    color: var(--gray-500);
-    margin-top: 0.55rem;
-}
-
-.kb-page .kb-stepper__step {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.15rem 0.5rem;
-    border: 1px solid var(--gray-200);
-    border-radius: 999px;
-    background: #fff;
-    white-space: nowrap;
-}
-
-.kb-page .kb-stepper__step.is-active {
-    border-color: var(--primary-100);
-    background: var(--primary-50);
-    color: var(--primary-dark);
-    font-weight: 600;
-}
-
-.kb-page .kb-stepper__arrow { opacity: 0.45; }
-
 /* Tabel mutasi: lebar kolom eksplisit + tanggal sticky */
 .kb-page .kb-table {
     font-size: var(--fs-base);
@@ -3504,6 +3397,5 @@ select:disabled { cursor: not-allowed; }
     .kb-page .kb-head__actions { width: 100%; }
     .kb-page .kb-head__cta { flex: 1 1 auto; justify-content: center; }
     .kb-page .kb-kpi__value { font-size: 1.15rem; }
-    .kb-page .kb-stepper { display: none; }
     .kb-page .kb-table { font-size: var(--fs-sm); }
 }
