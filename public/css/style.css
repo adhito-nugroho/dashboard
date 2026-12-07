@@ -2839,13 +2839,13 @@ select:disabled { cursor: not-allowed; }
     margin-bottom: 0;
     font-size: 0.875rem;
 }
-.tu-page .tu-table col.tu-col-sub      { width: 37%; }
-.tu-page .tu-table col.tu-col-period   { width: 9.5%; }
-.tu-page .tu-table col.tu-col-cair     { width: 12%; }
+.tu-page .tu-table col.tu-col-sub      { width: 34%; }
+.tu-page .tu-table col.tu-col-period   { width: 9%; }
+.tu-page .tu-table col.tu-col-ajuan    { width: 13%; }
+.tu-page .tu-table col.tu-col-cair     { width: 13%; }
 .tu-page .tu-table col.tu-col-used     { width: 12%; }
 .tu-page .tu-table col.tu-col-sisa     { width: 12%; }
-.tu-page .tu-table col.tu-col-status   { width: 11%; }
-.tu-page .tu-table col.tu-col-action   { width: 6.5%; }
+.tu-page .tu-table col.tu-col-action   { width: 7%; }
 
 .tu-page .tu-table thead th {
     position: sticky;
@@ -2945,6 +2945,22 @@ select:disabled { cursor: not-allowed; }
 }
 .tu-page .tu-sisa--none { color: #15803d; }
 .tu-page .tu-sisa--left { color: #b45309; }
+.tu-page .tu-amount--ajuan { color: var(--primary); }
+
+/* Header kelompok status: pengajuan / sudah cair / selesai */
+.tu-page .tu-table tbody tr.tu-group {
+    cursor: default;
+    background: var(--gray-50);
+}
+/* baris header bukan baris data — jangan ikut highlight hover global */
+.tu-page .tu-table tbody tr.tu-group:hover { background-color: var(--gray-50) !important; }
+.tu-page .tu-table tbody tr.tu-group td {
+    padding: 0.5rem 1rem;
+    border-top: 2px solid var(--gray-300);
+    border-bottom: 1px solid var(--gray-200);
+}
+.tu-page .tu-table tbody tr.tu-group:first-child td { border-top: 0; }
+.tu-page .tu-group-badge { gap: 0.35rem; }
 
 .tu-page .tu-progress {
     height: 4px;
@@ -3100,6 +3116,16 @@ select:disabled { cursor: not-allowed; }
     .tu-page .tu-table tbody td.tu-cell-sub::before { display: none; }
     .tu-page .tu-table tbody td.tu-cell-action { justify-content: flex-end; padding-top: 0.5rem; }
     .tu-page .tu-table tbody td.tu-cell-action::before { display: none; }
+    .tu-page .tu-table tbody tr.tu-group {
+        padding: 0.6rem 1rem;
+        margin-bottom: 0.5rem;
+        border: 0;
+        border-top: 2px solid var(--gray-300);
+        background: var(--gray-50);
+        border-radius: 0;
+    }
+    .tu-page .tu-table tbody tr.tu-group td { display: block; padding: 0; text-align: left; }
+    .tu-page .tu-table tbody tr.tu-group td::before { display: none; }
     .tu-page .tu-table td.tu-num { text-align: right; }
     .tu-page .tu-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .tu-page .tu-summary-value { font-size: 0.98rem; }

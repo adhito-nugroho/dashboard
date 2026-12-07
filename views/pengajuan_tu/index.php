@@ -25,13 +25,22 @@ $namaBulanMap = [1=>'Januari',2=>'Februari',3=>'Maret',4=>'April',5=>'Mei',6=>'J
 $namaBulanShort = [1=>'Jan',2=>'Feb',3=>'Mar',4=>'Apr',5=>'Mei',6=>'Jun',
                    7=>'Jul',8=>'Agu',9=>'Sep',10=>'Okt',11=>'Nov',12=>'Des'];
 
-// badge CSS, label pendek (tabel), label lengkap (filter & tooltip)
+// badge CSS + label status (filter & tabel)
 $statusMeta = [
-    'diajukan'  => ['tu-badge--wait',     'Menunggu',  'Menunggu Cair'],
-    'disetujui' => ['tu-badge--approved', 'Disetujui', 'Disetujui (lama)'],
-    'cair'      => ['tu-badge--cair',     'SP2D Cair', 'SP2D Cair'],
-    'selesai'   => ['tu-badge--done',     'Selesai',   'Selesai'],
-    'ditolak'   => ['tu-badge--rejected', 'Ditolak',   'Ditolak'],
+    'diajukan'  => ['tu-badge--wait',     'Masih Pengajuan'],
+    'disetujui' => ['tu-badge--approved', 'Disetujui'],
+    'cair'      => ['tu-badge--cair',     'Sudah Cair'],
+    'selesai'   => ['tu-badge--done',     'Selesai'],
+    'ditolak'   => ['tu-badge--rejected', 'Ditolak'],
+];
+
+// Header kelompok pada tabel — memisahkan pengajuan, sudah cair, dan selesai.
+$groupMeta = [
+    'diajukan'  => 'bi-hourglass-split',
+    'disetujui' => 'bi-check-circle',
+    'cair'      => 'bi-cash-coin',
+    'selesai'   => 'bi-check2-all',
+    'ditolak'   => 'bi-x-circle',
 ];
 
 $flash     = $_SESSION['flash_message'] ?? null;
@@ -111,9 +120,9 @@ unset($_SESSION['flash_message'], $_SESSION['flash_type']);
     <div class="row g-3 mb-4">
         <?php
         $kpis = [
-            ['pending',    'bi-hourglass-split',    'warning', 'Menunggu Cair',        $stats['pending']    ?? 0],
-            ['disetujui',  'bi-check-circle',       'info',    'Disetujui (lama)',     $stats['disetujui']  ?? 0],
-            ['cair',       'bi-cash-coin',          'success', 'SP2D Cair',            $stats['cair']       ?? 0],
+            ['pending',    'bi-hourglass-split',    'warning', 'Masih Pengajuan',      $stats['pending']    ?? 0],
+            ['disetujui',  'bi-check-circle',       'info',    'Disetujui',            $stats['disetujui']  ?? 0],
+            ['cair',       'bi-cash-coin',          'success', 'Sudah Cair',           $stats['cair']       ?? 0],
             ['jatuh_tempo','bi-exclamation-triangle','danger', 'Jatuh Tempo SPJ',      $stats['jatuh_tempo']?? 0],
             ['selesai',    'bi-check2-all',         'success', 'Selesai',              $stats['selesai']    ?? 0],
         ];
@@ -189,7 +198,7 @@ unset($_SESSION['flash_message'], $_SESSION['flash_type']);
                     <select name="status" id="tuFilterStatus" class="form-select form-select-sm" style="min-width:180px;">
                         <option value="">-- Semua Status --</option>
                         <?php foreach ($statusMeta as $k => $v): ?>
-                            <option value="<?= $k ?>" <?= $status === $k ? 'selected' : '' ?>><?= htmlspecialchars($v[2]) ?></option>
+                            <option value="<?= $k ?>" <?= $status === $k ? 'selected' : '' ?>><?= htmlspecialchars($v[1]) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
@@ -263,26 +272,28 @@ unset($_SESSION['flash_message'], $_SESSION['flash_type']);
                         <colgroup>
                             <col class="tu-col-sub">
                             <col class="tu-col-period">
+                            <col class="tu-col-ajuan">
                             <col class="tu-col-cair">
                             <col class="tu-col-used">
                             <col class="tu-col-sisa">
-                            <col class="tu-col-status">
                             <col class="tu-col-action">
                         </colgroup>
                         <thead>
                             <tr>
                                 <th scope="col">Sub Kegiatan</th>
                                 <th scope="col">Periode</th>
+                                <th scope="col" class="tu-num">Pengajuan (Rp)</th>
                                 <th scope="col" class="tu-num">Cair (Rp)</th>
                                 <th scope="col" class="tu-num">Terpakai (Rp)</th>
                                 <th scope="col" class="tu-num">Sisa (Rp)</th>
-                                <th scope="col" class="text-center">Status</th>
                                 <th scope="col" class="text-center">Aksi</th>
                             </tr>
                         </thead>
                         <tbody id="tuTableBody">
-                            <?php foreach ($items as $item):
-                                $stMeta = $statusMeta[$item['status']] ?? ['tu-badge--done', $item['status'], $item['status']];
+                            <?php
+                            $currentStatus = null;
+                            foreach ($items as $item):
+                                $nominal_pengajuan = (float) ($item['kebutuhan'] ?? 0);
                                 $nominal_cair = (float) ($item['nominal_cair'] ?? 0);
                                 $nominal_terpakai = (float) ($item['nominal_terpakai'] ?? 0);
                                 $sisa = max(0, $nominal_cair - $nominal_terpakai);
@@ -290,6 +301,22 @@ unset($_SESSION['flash_message'], $_SESSION['flash_type']);
                                 $subName = (string) ($item['nama_sub_kegiatan'] ?? '-');
                                 $subKode = (string) ($item['kode_sub_kegiatan'] ?? '');
                                 $detailUrl = base_url('pengajuan-tu/show/' . $item['id']);
+
+                                // Header kelompok status — daftar sudah diurutkan per status.
+                                if ($item['status'] !== $currentStatus) {
+                                    $currentStatus = (string) $item['status'];
+                                    $sm = $statusMeta[$currentStatus] ?? ['tu-badge--done', $currentStatus];
+                                    $icon = $groupMeta[$currentStatus] ?? 'bi-dot';
+                                    ?>
+                                    <tr class="tu-group" data-group="<?= htmlspecialchars($currentStatus) ?>">
+                                        <td colspan="7">
+                                            <span class="tu-group-badge tu-badge <?= $sm[0] ?>">
+                                                <i class="bi <?= $icon ?>" aria-hidden="true"></i><?= htmlspecialchars($sm[1]) ?>
+                                            </span>
+                                        </td>
+                                    </tr>
+                                    <?php
+                                }
                             ?>
                                 <tr data-href="<?= $detailUrl ?>"
                                     data-nomor="<?= htmlspecialchars(strtolower((string) $item['nomor_pengajuan'])) ?>">
@@ -312,6 +339,15 @@ unset($_SESSION['flash_message'], $_SESSION['flash_type']);
                                     <td class="tu-period" data-label="Periode"
                                         title="<?= htmlspecialchars(($namaBulanMap[$item['bulan']] ?? $item['bulan']) . ' ' . $item['tahun']) ?>">
                                         <?= ($namaBulanShort[$item['bulan']] ?? $item['bulan']) . ' ' . $item['tahun'] ?>
+                                    </td>
+                                    <td class="tu-num" data-label="Pengajuan (Rp)">
+                                        <div class="tu-cell-stack">
+                                            <?php if ($nominal_pengajuan > 0): ?>
+                                                <span class="tu-amount tu-amount--ajuan"><?= number_format($nominal_pengajuan, 0, ',', '.') ?></span>
+                                            <?php else: ?>
+                                                <span class="tu-amount text-muted">—</span>
+                                            <?php endif; ?>
+                                        </div>
                                     </td>
                                     <td class="tu-num" data-label="Cair (Rp)">
                                         <div class="tu-cell-stack">
@@ -344,9 +380,6 @@ unset($_SESSION['flash_message'], $_SESSION['flash_type']);
                                                 <span class="tu-amount text-muted">—</span>
                                             <?php endif; ?>
                                         </div>
-                                    </td>
-                                    <td class="text-center" data-label="Status">
-                                        <span class="tu-badge <?= $stMeta[0] ?>" title="<?= htmlspecialchars($stMeta[2]) ?>"><?= htmlspecialchars($stMeta[1]) ?></span>
                                     </td>
                                     <td class="tu-cell-action" data-label="Aksi">
                                         <a href="<?= $detailUrl ?>" class="tu-action-btn" title="Lihat Detail"
@@ -394,7 +427,8 @@ unset($_SESSION['flash_message'], $_SESSION['flash_type']);
     var input = document.getElementById('tuSearch');
     var table = document.getElementById('tuTable');
     if (input && table) {
-        var rows  = Array.prototype.slice.call(table.querySelectorAll('tbody tr[data-nomor]'));
+        var body  = table.querySelector('tbody');
+        var rows  = Array.prototype.slice.call(body.querySelectorAll('tr[data-nomor]'));
         var empty = document.getElementById('tuSearchEmpty');
         var exportLink = document.getElementById('tuExportLink');
 
@@ -420,6 +454,17 @@ unset($_SESSION['flash_message'], $_SESSION['flash_type']);
                 var match = !q || (row.getAttribute('data-nomor') || '').indexOf(q) !== -1;
                 row.style.display = match ? '' : 'none';
                 if (match) visible++;
+            });
+
+            // Header kelompok ikut disembunyikan bila seluruh anggotanya tidak cocok.
+            body.querySelectorAll('tr.tu-group').forEach(function (group) {
+                var visibleInGroup = false;
+                var next = group.nextElementSibling;
+                while (next && !next.classList.contains('tu-group')) {
+                    if (next.style.display !== 'none') { visibleInGroup = true; break; }
+                    next = next.nextElementSibling;
+                }
+                group.style.display = visibleInGroup ? '' : 'none';
             });
 
             if (empty) empty.style.display = (q !== '' && visible === 0) ? '' : 'none';
