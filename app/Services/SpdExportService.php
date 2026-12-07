@@ -267,8 +267,29 @@ class SpdExportService
     /**
      * Render dokumen SPD ke objek FPDF (A4 portrait). Dipisah dari
      * downloadPdf() agar bisa diuji tanpa header HTTP / exit.
+     *
+     * SPD wajib 1 lembar. Kasus jarang: teks panjang (nama, jabatan, maksud
+     * perjalanan) membuat blok footer tumpah ke halaman 2. Di situ dokumen
+     * dirender ulang dengan skala lebih rapat sampai muat satu halaman.
+     * Skala terkecil tetap dipakai walau belum muat, agar cetak tidak gagal.
      */
     public function generatePdf(array $d): \FPDF
+    {
+        $pdf = null;
+        foreach ([1.0, 0.97, 0.94, 0.90, 0.86, 0.82, 0.78, 0.72, 0.66] as $scale) {
+            $pdf = $this->renderSpd($d, $scale);
+            if ($pdf->PageNo() <= 1) {
+                break;
+            }
+        }
+
+        return $pdf;
+    }
+
+    /**
+     * @param float $scale 1.0 = normal; <1 merapatkan baris tabel & footer.
+     */
+    private function renderSpd(array $d, float $scale = 1.0): \FPDF
     {
         require_once __DIR__ . '/../../lib/fpdf.php';
         $pdf = new \FPDF('P', 'mm', 'A4');
@@ -321,11 +342,12 @@ class SpdExportService
         $wNo = 10;
         $wUraian = 68;
         $wIsi = $W - $wNo - $wUraian; // 102
-        $lh = 5.5;
+        $lh = 5.5 * $scale;
+        $pad = 2.0 * $scale;
         $pdf->SetFont('Arial', '', 11);
 
-        $row = function (string $no, string $uraian, string $isi) use ($pdf, $txt, $wNo, $wUraian, $wIsi, $lh): void {
-            $h = $this->pdfRowHeight($pdf, [[$wNo, $no], [$wUraian, $uraian], [$wIsi, $isi]], $lh);
+        $row = function (string $no, string $uraian, string $isi) use ($pdf, $txt, $wNo, $wUraian, $wIsi, $lh, $pad): void {
+            $h = $this->pdfRowHeight($pdf, [[$wNo, $no], [$wUraian, $uraian], [$wIsi, $isi]], $lh, $pad);
             $this->pdfCheckBreak($pdf, $h);
             $x0 = $pdf->GetX();
             $y0 = $pdf->GetY();
@@ -362,7 +384,7 @@ class SpdExportService
         // Baris 8 — Pengikut (isi dipecah dua kolom)
         $wTgl = $wIsi / 2;
         $wKet = $wIsi - $wTgl;
-        $h8 = $this->pdfRowHeight($pdf, [[$wNo, '8'], [$wUraian, 'Pengikut :          Nama'], [$wTgl, 'Tanggal Lahir'], [$wKet, 'Keterangan']], $lh);
+        $h8 = $this->pdfRowHeight($pdf, [[$wNo, '8'], [$wUraian, 'Pengikut :          Nama'], [$wTgl, 'Tanggal Lahir'], [$wKet, 'Keterangan']], $lh, $pad);
         $this->pdfCheckBreak($pdf, $h8);
         $x0 = $pdf->GetX();
         $y0 = $pdf->GetY();
@@ -374,7 +396,7 @@ class SpdExportService
             $pdf->SetXY($x + $w, $y0);
         }
         $pdf->SetXY($x0, $y0 + $h8);
-        $h8b = $lh * 2 + 2;
+        $h8b = $lh * 2 + $pad;
         $this->pdfCheckBreak($pdf, $h8b);
         $x0 = $pdf->GetX();
         $y0 = $pdf->GetY();
@@ -389,23 +411,36 @@ class SpdExportService
 
         $row('9', "Pembebanan Anggaran\na. Instansi\nb. Akun", "\na. " . $d['instansi'] . "\nb. " . $d['akun']);
         $row('10', 'Keterangan Lain-lain', ' ');
-        $pdf->Ln(3);
+        $yAfterTable = $pdf->GetY();
+        $pdf->Ln(3 * $scale);
 
         // ── Footer (blok kanan) ──
+        // Baris footer duplikat gaya sel tabel (x sama). Bila sisa ruang di
+        // bawah kurang, footer digeser ke atas secukupnya — TIDAK melewati
+        // bawah tabel agar tidak menimpa baris 10. Kalau tetap tidak muat,
+        // FPDF pindah halaman dan generatePdf() mengulang dengan skala lebih
+        // rapat.
+        $footerH = (24 + 14) * $scale; // 5 baris teks + ruang tanda tangan
+        $overflow = ($pdf->GetY() + $footerH) - ($pdf->GetPageHeight() - 15);
+        if ($overflow > 0) {
+            $pdf->SetY(max($pdf->GetY() - $overflow, $yAfterTable));
+        }
+        $fLh = 6 * $scale;
+        $signGap = 14 * $scale;
         $pdf->SetX(15 + $wNo + $wUraian);
-        $pdf->Cell($wIsi, 6, $txt('Dikeluarkan di         : Bojonegoro'), 0, 1);
+        $pdf->Cell($wIsi, $fLh, $txt('Dikeluarkan di         : Bojonegoro'), 0, 1);
         $pdf->SetX(15 + $wNo + $wUraian);
-        $pdf->Cell($wIsi, 6, $txt('Tanggal                  : ' . $d['tgl_dikeluarkan']), 0, 1);
-        $pdf->Ln(2);
+        $pdf->Cell($wIsi, $fLh, $txt('Tanggal                  : ' . $d['tgl_dikeluarkan']), 0, 1);
+        $pdf->Ln(2 * $scale);
         $pdf->SetX(15 + $wNo + $wUraian);
-        $pdf->Cell($wIsi, 6, $txt('Kuasa Pengguna Anggaran'), 0, 1);
-        $pdf->Ln(14);
+        $pdf->Cell($wIsi, $fLh, $txt('Kuasa Pengguna Anggaran'), 0, 1);
+        $pdf->Ln($signGap);
         $pdf->SetX(15 + $wNo + $wUraian);
         $pdf->SetFont('Arial', 'U', 11);
-        $pdf->Cell($wIsi, 6, $txt($d['kpa_nama_full']), 0, 1);
+        $pdf->Cell($wIsi, $fLh, $txt($d['kpa_nama_full']), 0, 1);
         $pdf->SetX(15 + $wNo + $wUraian);
         $pdf->SetFont('Arial', '', 11);
-        $pdf->Cell($wIsi, 6, $txt('NIP ' . $d['kpa_nip']), 0, 1);
+        $pdf->Cell($wIsi, $fLh, $txt('NIP ' . $d['kpa_nip']), 0, 1);
 
         return $pdf;
     }
@@ -455,13 +490,13 @@ class SpdExportService
     }
 
     /** @param array<int, array{0:float,1:string}> $cells */
-    private function pdfRowHeight(\FPDF $pdf, array $cells, float $lh): float
+    private function pdfRowHeight(\FPDF $pdf, array $cells, float $lh, float $pad = 2.0): float
     {
         $max = 1;
         foreach ($cells as [$w, $t]) {
             $max = max($max, $this->pdfNbLines($pdf, $w, $this->pdfText($t)));
         }
-        return $max * $lh + 2;
+        return $max * $lh + $pad;
     }
 
     private function pdfCheckBreak(\FPDF $pdf, float $h): void
