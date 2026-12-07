@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\RincianBiaya;
+
 require_once __DIR__ . '/../../lib/fpdf.php';
 require_once __DIR__ . '/../../config/terbilang.php';
 
@@ -27,10 +29,14 @@ class KuitansiPdfService
     /** Posisi aktif per elemen_key: ['key' => ['x_mm'=>f,'y_mm'=>f,'max_width_mm'=>f|null]] */
     private array $pos = [];
 
-    public function __construct()
+    /** Repo/pencari rincian biaya (lazy): sumber "Tempat & Tanggal (cetak)". */
+    private ?RincianBiaya $rincianBiaya = null;
+
+    public function __construct(?RincianBiaya $rincianBiaya = null)
     {
         $this->koordinat = require __DIR__ . '/../../config/koordinat_kuitansi.php';
         $this->pos = self::defaultPositions($this->koordinat);
+        $this->rincianBiaya = $rincianBiaya;
     }
 
     public function getKoordinat(): array
@@ -176,13 +182,46 @@ class KuitansiPdfService
     }
 
     /**
+     * "Tempat & Tanggal" cetak — diambil dari kolom yang sama dengan input
+     * transaksi ("Tempat & Tanggal (cetak)" pada rincian biaya perjadin).
+     * Nilainya sudah berformat "Bojonegoro, 7 Desember 2026" (tanggal akhir
+     * perjalanan). Blanko NCR sudah pre-printed "Bojonegoro, ...", jadi yang
+     * dicetak hanya tanggalnya; bila nilainya bukan format itu, dipakai apa adanya.
+     * Fallback: tanggal efektif transaksi.
+     */
+    private function tempatTanggalCetak(array $trx): string
+    {
+        $raw = '';
+        try {
+            $model = $this->rincianBiaya ??= new RincianBiaya(\Database::getConnection());
+            $rincian = $model->getByTransaksiId((int) ($trx['id'] ?? 0));
+            $raw = trim((string) ($rincian['header']['tempat_tanggal'] ?? ''));
+        } catch (\Throwable $e) {
+            // Kuitansi tetap bisa dicetak walau rincian biaya tak terbaca.
+            error_log('KuitansiPdfService::tempatTanggalCetak error: ' . $e->getMessage());
+        }
+
+        if ($raw === '') {
+            return kuitansi_tanggal_id((string) ($trx['tanggal'] ?? date('Y-m-d')));
+        }
+
+        // Buang prefix tempat yang sudah pre-printed di blanko.
+        if (preg_match('/^\s*[^,]*,\s*(.+)$/u', $raw, $m)) {
+            return trim($m[1]);
+        }
+
+        return $raw;
+    }
+
+    /**
      * Bangun data cetak dari satu baris transaksi (hasil Transaksi::getById, sudah JOIN).
      * Murni ISI teks — penempatan murni dari posisi per-elemen.
      */
     public function buildData(array $trx): array
     {
         $nilai = (float) ($trx['nilai'] ?? 0);
-        $tanggal = (string) ($trx['tanggal'] ?? date('Y-m-d'));
+        // Tanggal cetak mengikuti "Tempat & Tanggal (cetak)" input transaksi
+        // (= tanggal akhir perjalanan dinas).
 
         return [
             // Nomor kuitansi / no_bku dikosongkan pada cetakan kuitansi
@@ -194,7 +233,7 @@ class KuitansiPdfService
             'jumlah_terbilang' => kuitansi_terbilang($nilai) . ' Rupiah',
             'uraian' => (string) ($trx['uraian'] ?? ''),
             'terbilang_rp' => number_format($nilai, 0, ',', '.'),
-            'tempat_tanggal' => kuitansi_tanggal_id($tanggal),
+            'tempat_tanggal' => $this->tempatTanggalCetak($trx),
             'kpa_nama' => (string) ($_ENV['KPA_NAMA'] ?? getenv('KPA_NAMA') ?: 'ENDANG HANDAYANI, S.P., M.Si.'),
             'kpa_nip' => (string) ($_ENV['KPA_NIP'] ?? getenv('KPA_NIP') ?: '19760328 200003 2 003'),
             'bendahara_nama' => (string) ($_ENV['BENDAHARA_NAMA'] ?? getenv('BENDAHARA_NAMA') ?: 'ADHITO NUGROHO, S.Kom.'),
