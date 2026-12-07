@@ -15,7 +15,7 @@
         </a>
         <form method="GET" action="<?= base_url() ?>" class="" style="background:#fff;border:1px solid var(--gray-200);border-radius:var(--radius-full);padding:0.35rem 0.5rem 0.35rem 1rem;display:inline-flex;align-items:center;gap:0.5rem;box-shadow:var(--shadow-xs);">
             <i class="bi bi-calendar3" style="color:var(--primary);font-size:var(--fs-md);"></i>
-            <select class="form-select form-select-sm border-0 bg-transparent fw-bold py-0" id="tahun" name="tahun" onchange="this.form.submit()" style="width:auto;cursor:pointer;box-shadow:none;color:var(--primary);font-size:var(--fs-base);">
+            <select class="form-select form-select-sm border-0 bg-transparent fw-bold py-0 year-select-pill" id="tahun" name="tahun" onchange="this.form.submit()" style="width:auto;cursor:pointer;box-shadow:none;color:var(--primary);font-size:var(--fs-base);">
                 <?php for ($y = date('Y'); $y >= date('Y') - 5; $y--): ?>
                 <option value="<?= $y ?>" <?= $stats['tahun'] == $y ? 'selected' : '' ?>><?= $y ?></option>
                 <?php endfor; ?>

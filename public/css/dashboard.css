@@ -1180,3 +1180,11 @@ tr.is-flash > td {
         padding-right: 0.8rem;
     }
 }
+
+/* Selector tahun di header dashboard.
+   padding .form-select global (style.css: 0.5rem 0.75rem) memangkas ruang
+   panah bawaan Bootstrap sehingga panah menimpa angka tahun. */
+.year-select-pill {
+    padding-right: 1.75rem;
+    background-position: right 0.5rem center;
+}
