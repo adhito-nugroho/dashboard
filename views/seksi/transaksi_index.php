@@ -231,13 +231,14 @@ $jumlahKotaKosong = count(array_filter($kotaTujuanKosongMap));
                     $counts = $statusCounts ?? [''=>0,'diajukan'=>0,'diverifikasi'=>0,'ditolak'=>0];
                     foreach ($statusOpts as $val=>$label):
                         $active = ($curStatus === $val) || ($val==='' && $curStatus==='');
-                        $qs = array_filter(['status'=>$val===''?null:$val,'bulan'=>$curBulan,'tahun'=>$curTahun,'q'=>$curQ?:null,'input_dari'=>$curInputDari?:null,'input_sampai'=>$curInputSampai?:null]);
+                        $qs = array_filter(['status'=>$val===''?null:$val,'bulan'=>$curBulan,'tahun'=>$curTahun,'q'=>$curQ?:null,'input_dari'=>$curInputDari?:null,'input_sampai'=>$curInputSampai?:null,'per_page'=>$pagination['perPage'] ?? 10]);
                         $href = base_url('seksi/transaksi') . ($qs ? '?' . http_build_query($qs) : '');
                         $cnt = $counts[$val] ?? 0;
                     ?>
                     <a href="<?= $href ?>" class="filter-pill <?= $active?'active':'' ?>"><?= $label ?> <span class="count-badge"><?= $cnt ?></span></a>
                     <?php endforeach; ?>
                     <input type="hidden" name="status" value="<?= htmlspecialchars($curStatus) ?>">
+                    <input type="hidden" name="per_page" value="<?= (int) ($pagination['perPage'] ?? 10) ?>">
                 </div>
             </div>
             <div class="col-md-3 col-6 filter-month-year">
@@ -736,13 +737,14 @@ $jumlahKotaKosong = count(array_filter($kotaTujuanKosongMap));
                 <?php endforeach; ?>
             </div>
 
-            <?php if (!empty($pagination) && $pagination['totalPages'] > 1): ?>
+            <?php if (!empty($pagination)): ?>
                 <?php
                     $pgTotal = (int) $pagination['totalPages'];
                     $pgCur = (int) $pagination['page'];
                     $pgPerPage = max(1, (int) $pagination['perPage']);
                     $pgFrom = (($pgCur - 1) * $pgPerPage) + 1;
                     $pgTo = min((int) $pagination['total'], $pgCur * $pgPerPage);
+                    $perPageOptions = $pagination['perPageOptions'] ?? [10, 20, 30, 40, 50];
 
                     $qsBase = array_filter([
                         'status' => $curStatus ?: null,
@@ -751,6 +753,7 @@ $jumlahKotaKosong = count(array_filter($kotaTujuanKosongMap));
                         'q' => $curQ ?: null,
                         'input_dari' => $curInputDari ?: null,
                         'input_sampai' => $curInputSampai ?: null,
+                        'per_page' => $pgPerPage,
                     ], static fn ($value) => $value !== null && $value !== '');
 
                     $pageUrl = static function (int $page) use ($pagination, $qsBase): string {
@@ -784,6 +787,7 @@ $jumlahKotaKosong = count(array_filter($kotaTujuanKosongMap));
                     }
                 ?>
                 <nav class="p-3 border-top" aria-label="Navigasi halaman transaksi">
+                    <?php if ($pgTotal > 1): ?>
                     <ul class="pagination pagination-sm flex-wrap justify-content-center mb-0">
                         <li class="page-item <?= $pgCur <= 1 ? 'disabled' : '' ?>">
                             <a class="page-link" href="<?= $pgCur <= 1 ? '#' : htmlspecialchars($pageUrl($pgCur - 1)) ?>" aria-label="Halaman sebelumnya" <?= $pgCur <= 1 ? 'aria-disabled="true" tabindex="-1"' : '' ?>>
@@ -805,9 +809,21 @@ $jumlahKotaKosong = count(array_filter($kotaTujuanKosongMap));
                             </a>
                         </li>
                     </ul>
-                    <div class="text-center small text-muted mt-2">
-                        Menampilkan <strong class="text-dark"><?= $pgFrom ?>&ndash;<?= $pgTo ?></strong> dari <strong class="text-dark"><?= (int) $pagination['total'] ?></strong> transaksi
-                        &middot; Halaman <?= $pgCur ?>/<?= $pgTotal ?>
+                    <?php endif; ?>
+                    <div class="d-flex align-items-center justify-content-center gap-3 flex-wrap small text-muted mt-2">
+                        <span>
+                            Menampilkan <strong class="text-dark"><?= $pgFrom ?>&ndash;<?= $pgTo ?></strong> dari <strong class="text-dark"><?= (int) $pagination['total'] ?></strong> transaksi
+                            <?php if ($pgTotal > 1): ?>&middot; Halaman <?= $pgCur ?>/<?= $pgTotal ?><?php endif; ?>
+                        </span>
+                        <label class="d-inline-flex align-items-center gap-1 mb-0" for="trxPerPageSeksi">
+                            Tampilkan
+                            <select id="trxPerPageSeksi" class="form-select form-select-sm" style="width:auto;">
+                                <?php foreach ($perPageOptions as $opt): ?>
+                                    <option value="<?= (int) $opt ?>" <?= (int) $opt === $pgPerPage ? 'selected' : '' ?>><?= (int) $opt ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            data
+                        </label>
                     </div>
                 </nav>
             <?php endif; ?>
@@ -1017,6 +1033,18 @@ document.addEventListener('DOMContentLoaded', function(){
             if (d1) d1.value = '';
             if (d2) d2.value = '';
             form.submit();
+        });
+    }
+
+    // Pemilih jumlah data per halaman: muat ulang dengan per_page baru,
+    // filter lain tetap terbawa, kembali ke halaman 1.
+    var perPageSelect = document.getElementById('trxPerPageSeksi');
+    if (perPageSelect) {
+        perPageSelect.addEventListener('change', function() {
+            var params = new URLSearchParams(window.location.search);
+            params.set('per_page', perPageSelect.value);
+            params.delete('page');
+            window.location.search = params.toString();
         });
     }
 

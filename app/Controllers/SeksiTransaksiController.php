@@ -67,7 +67,12 @@ class SeksiTransaksiController
         $allowedStatus = ['diajukan','diverifikasi','ditolak'];
         if ($status !== '' && !in_array($status, $allowedStatus, true)) $status = '';
 
-        $perPage = 10;
+        // Jumlah baris per halaman dipilih user (whitelist agar tidak ada nilai aneh)
+        $perPageOptions = [10, 20, 30, 40, 50];
+        $perPage = isset($_GET['per_page']) ? (int) $_GET['per_page'] : 10;
+        if (!in_array($perPage, $perPageOptions, true)) {
+            $perPage = 10;
+        }
         $page = max(1, (int)($_GET['page'] ?? 1));
 
         $total = $this->transaksiModel->countBySeksiFiltered($userId, $status ?: null, $bulan, $tahun, $q ?: null, $inputDari, $inputSampai);
@@ -81,7 +86,7 @@ class SeksiTransaksiController
         $kotaTujuanKosongMap = $this->buildKotaTujuanKosongMap($transaksis);
 
         $hasFilter = ($status !== '' || $bulan !== null || $tahun !== null || $q !== '' || $inputDari !== null || $inputSampai !== null);
-        $filters = ['status'=>$status,'bulan'=>$bulan,'tahun'=>$tahun,'q'=>$q,'input_dari'=>$inputDari,'input_sampai'=>$inputSampai];
+        $filters = ['status'=>$status,'bulan'=>$bulan,'tahun'=>$tahun,'q'=>$q,'input_dari'=>$inputDari,'input_sampai'=>$inputSampai,'per_page'=>$perPage];
 
         // Opsi A: hitung counter per pill hormati filter lain (ignore status) — 1 query GROUP BY, bukan N+1
         $statusCounts = $this->transaksiModel->getStatusCountsBySeksi($userId, $bulan, $tahun, $q ?: null, $inputDari, $inputSampai);
@@ -96,7 +101,7 @@ class SeksiTransaksiController
         } catch (\Throwable $e) { $tahunList = []; }
         if (empty($tahunList)) $tahunList = [(int)date('Y')];
 
-        $pagination = ['page'=>$page,'perPage'=>$perPage,'total'=>$total,'totalPages'=>$totalPages,'baseUrl'=>base_url('seksi/transaksi')];
+        $pagination = ['page'=>$page,'perPage'=>$perPage,'perPageOptions'=>$perPageOptions,'total'=>$total,'totalPages'=>$totalPages,'baseUrl'=>base_url('seksi/transaksi')];
 
         $pageTitle = 'Transaksi Saya';
         $activePage = 'transaksi';
