@@ -175,6 +175,16 @@
     margin-bottom: 0.15rem;
 }
 .mobile-tx-card .mc-value { font-size: 0.875rem; color: #0f172a; margin-bottom: 0.6rem; }
+/* Selector jumlah data per halaman: beri ruang panah bawaan Bootstrap
+   (padding .form-select global memangkasnya sehingga panah menimpa angka). */
+.per-page-select {
+    width: auto;
+    padding: 0.25rem 1.75rem 0.25rem 0.5rem;
+    background-position: right 0.5rem center;
+    background-size: 12px 9px;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
 </style>
 
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
@@ -817,7 +827,7 @@ $jumlahKotaKosong = count(array_filter($kotaTujuanKosongMap));
                         </span>
                         <label class="d-inline-flex align-items-center gap-1 mb-0" for="trxPerPageSeksi">
                             Tampilkan
-                            <select id="trxPerPageSeksi" class="form-select form-select-sm" style="width:auto;">
+                            <select id="trxPerPageSeksi" class="form-select form-select-sm per-page-select">
                                 <?php foreach ($perPageOptions as $opt): ?>
                                     <option value="<?= (int) $opt ?>" <?= (int) $opt === $pgPerPage ? 'selected' : '' ?>><?= (int) $opt ?></option>
                                 <?php endforeach; ?>

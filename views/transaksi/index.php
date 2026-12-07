@@ -350,6 +350,17 @@ $isFiltered = !empty($activeFilterLabels);
     line-height: 1.25;
 }
 .trx-summary-value .unit { font-size: .75rem; font-weight: 600; color: #94a3b8; }
+
+/* Selector jumlah data per halaman: beri ruang panah bawaan Bootstrap
+   (padding .form-select global memangkasnya sehingga panah menimpa angka). */
+.per-page-select {
+    width: auto;
+    padding: 0.25rem 1.75rem 0.25rem 0.5rem;
+    background-position: right 0.5rem center;
+    background-size: 12px 9px;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
 </style>
 
 <div class="transaksi-page-container">
@@ -1099,7 +1110,7 @@ $isFiltered = !empty($activeFilterLabels);
                         </div>
                         <label class="d-inline-flex align-items-center gap-2 mb-0 small text-muted" for="trxPerPage">
                             Tampilkan
-                            <select id="trxPerPage" class="form-select form-select-sm" style="width:auto;">
+                            <select id="trxPerPage" class="form-select form-select-sm per-page-select">
                                 <?php foreach ($perPageOptions as $opt): ?>
                                     <option value="<?= (int) $opt ?>" <?= (int) $opt === (int) $pagination['perPage'] ? 'selected' : '' ?>><?= (int) $opt ?></option>
                                 <?php endforeach; ?>
