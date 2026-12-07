@@ -104,7 +104,12 @@ class TransaksiController
             $filterSubKegiatanList = $this->subKegiatanModel->getAll();
             $filterSeksiList       = $this->seksiModel->getAll();
 
-            $perPage = 10;
+            // Jumlah baris per halaman dipilih user (whitelist agar tidak ada nilai aneh)
+            $perPageOptions = [10, 20, 30, 40, 50];
+            $perPage = isset($_GET['per_page']) ? (int) $_GET['per_page'] : 10;
+            if (!in_array($perPage, $perPageOptions, true)) {
+                $perPage = 10;
+            }
             $page = isset($_GET['page']) ? max(1, (int) $_GET['page']) : 1;
             $total = count($transaksis);
             // Agregat seluruh hasil filter (sebelum dipotong per halaman)
@@ -137,12 +142,14 @@ class TransaksiController
                 'input_dari'      => $filterInputDari,
                 'input_sampai'    => $filterInputSampai,
                 'q'               => $filterQ !== '' ? $filterQ : null,
+                'per_page'        => $perPage,
             ], fn($v) => $v !== null);
             $paginationBase = base_url('transaksi') . '?' . http_build_query($queryParams) . '&';
 
             $pagination = [
                 'page'       => $page,
                 'perPage'    => $perPage,
+                'perPageOptions' => $perPageOptions,
                 'total'      => $total,
                 'totalPages' => $totalPages,
                 'baseUrl'    => rtrim($paginationBase, '&'),

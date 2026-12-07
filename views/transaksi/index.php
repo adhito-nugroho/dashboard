@@ -428,6 +428,7 @@ $isFiltered = !empty($activeFilterLabels);
             'input_dari'      => $filterInputDari,
             'input_sampai'    => $filterInputSampai,
             'q'               => $filterQ,
+            'per_page'        => $pagination['perPage'] ?? 10,
         ];
     ?>
     <div class="ux-status-pills mb-3" role="tablist" aria-label="Filter status transaksi">
@@ -474,6 +475,7 @@ $isFiltered = !empty($activeFilterLabels);
         </div>
         <div class="card-body p-3" id="filterBody">
             <form method="GET" action="<?= base_url('transaksi') ?>" id="filterForm">
+                <input type="hidden" name="per_page" value="<?= (int) ($pagination['perPage'] ?? 10) ?>">
                 <!-- Baris 1: Kontrol Filter Sejajar -->
                 <div class="row g-2 g-lg-3 align-items-end">
                     <!-- Bulan -->
@@ -1082,17 +1084,30 @@ $isFiltered = !empty($activeFilterLabels);
                     </table>
                 </div>
 
-                <!-- Pagination -->
-                <?php if (!empty($pagination) && $pagination['totalPages'] > 1): ?>
-                    <div class="card-footer bg-white border-top py-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <!-- Pagination + pemilih jumlah data per halaman -->
+                <?php if (!empty($pagination)): ?>
+                <?php
+                    $pgOffset = ($pagination['page'] - 1) * $pagination['perPage'];
+                    $pgFrom = $pgOffset + 1;
+                    $pgTo = min($pagination['total'], $pgOffset + $pagination['perPage']);
+                    $perPageOptions = $pagination['perPageOptions'] ?? [10, 20, 30, 40, 50];
+                ?>
+                <div class="card-footer bg-white border-top py-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <div class="d-flex align-items-center gap-3 flex-wrap">
                         <div class="trx-page-info">
-                            <?php
-                                $pgOffset = ($pagination['page'] - 1) * $pagination['perPage'];
-                                $pgFrom = $pgOffset + 1;
-                                $pgTo = min($pagination['total'], $pgOffset + $pagination['perPage']);
-                            ?>
                             Menampilkan <strong class="text-dark"><?= $pgFrom ?>–<?= $pgTo ?></strong> dari <strong class="text-dark"><?= $pagination['total'] ?></strong> transaksi
                         </div>
+                        <label class="d-inline-flex align-items-center gap-2 mb-0 small text-muted" for="trxPerPage">
+                            Tampilkan
+                            <select id="trxPerPage" class="form-select form-select-sm" style="width:auto;">
+                                <?php foreach ($perPageOptions as $opt): ?>
+                                    <option value="<?= (int) $opt ?>" <?= (int) $opt === (int) $pagination['perPage'] ? 'selected' : '' ?>><?= (int) $opt ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            data
+                        </label>
+                    </div>
+                    <?php if ($pagination['totalPages'] > 1): ?>
                         <nav>
                             <ul class="pagination pagination-sm mb-0">
                                 <li class="page-item <?= $pagination['page'] <= 1 ? 'disabled' : '' ?>">
@@ -1135,7 +1150,8 @@ $isFiltered = !empty($activeFilterLabels);
                                 </li>
                             </ul>
                         </nav>
-                    </div>
+                    <?php endif; ?>
+                </div>
                 <?php endif; ?>
             <?php endif; ?>
         </div>
@@ -1595,6 +1611,17 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
+    // Pemilih jumlah data per halaman: muat ulang dengan per_page baru,
+    // filter lain tetap terbawa, kembali ke halaman 1.
+    const perPageSelect = document.getElementById('trxPerPage');
+    if (perPageSelect) {
+        perPageSelect.addEventListener('change', function () {
+            const params = new URLSearchParams(window.location.search);
+            params.set('per_page', perPageSelect.value);
+            params.delete('page');
+            window.location.search = params.toString();
+        });
+    }
 });
 </script>
 <script src="<?= base_url('js/transaksi-ui.js') ?>"></script>
