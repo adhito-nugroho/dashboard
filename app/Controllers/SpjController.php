@@ -429,7 +429,7 @@ class SpjController
         $this->requireLogin();
 
         $svc = new \App\Services\SpdExportService();
-        $data = $svc->buildData($suratTugasId, $nip);
+        $data = $svc->buildData($suratTugasId, $nip, $_GET['alat_angkut'] ?? null);
         if ($data === null) {
             http_response_code(404);
             echo 'Data SPD tidak ditemukan (Surat Tugas/pegawai tidak valid atau database Surat Tugas tidak terjangkau).';
@@ -481,7 +481,7 @@ class SpjController
         }
 
         $svc = new \App\Services\SpdExportService();
-        $data = $svc->buildDataFromTransaksi($trx);
+        $data = $svc->buildDataFromTransaksi($trx, $_GET['alat_angkut'] ?? null);
         if ($data === null) {
             http_response_code(404);
             echo 'SPD tidak dapat dibuat: transaksi ini belum tertaut ke Surat Tugas + NIP pegawai yang valid di database Surat Tugas.';

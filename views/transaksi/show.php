@@ -317,11 +317,35 @@ function fmtRp($v): string { return 'Rp ' . number_format((float)$v, 0, ',', '.'
                         <i class="bi bi-file-earmark-x me-1"></i>SPD PDF
                     </button>
                 <?php else: ?>
-                    <a href="<?= base_url('spj/spd-transaksi/' . $transaksi['id']) ?>"
-                       target="_blank" rel="noopener"
-                       class="btn btn-sm btn-outline-danger" title="Pratinjau PDF SPD (Surat Perjalanan Dinas)">
-                        <i class="bi bi-file-earmark-text me-1"></i>SPD PDF
-                    </a>
+                    <div class="btn-group btn-group-sm">
+                        <a href="<?= base_url('spj/spd-transaksi/' . $transaksi['id']) ?>?alat_angkut=pribadi"
+                           target="_blank" rel="noopener"
+                           class="btn btn-sm btn-outline-danger" title="Pratinjau PDF SPD (default: Kendaraan Pribadi)">
+                            <i class="bi bi-file-earmark-text me-1"></i>SPD PDF
+                        </a>
+                        <button type="button"
+                                class="btn btn-sm btn-outline-danger dropdown-toggle dropdown-toggle-split"
+                                data-bs-toggle="dropdown" aria-expanded="false"
+                                title="Pilih alat angkut SPD">
+                            <span class="visually-hidden">Pilih alat angkut SPD</span>
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><h6 class="dropdown-header">Alat Angkut SPD</h6></li>
+                            <li>
+                                <a class="dropdown-item" target="_blank" rel="noopener"
+                                   href="<?= base_url('spj/spd-transaksi/' . $transaksi['id']) ?>?alat_angkut=pribadi">
+                                    <i class="bi bi-car-front me-2"></i>Kendaraan Pribadi
+                                    <span class="text-muted">(default)</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item" target="_blank" rel="noopener"
+                                   href="<?= base_url('spj/spd-transaksi/' . $transaksi['id']) ?>?alat_angkut=dinas">
+                                    <i class="bi bi-car-front-fill me-2"></i>Kendaraan Dinas
+                                </a>
+                            </li>
+                        </ul>
+                    </div>
                 <?php endif; ?>
             <?php endif; ?>
         </div>

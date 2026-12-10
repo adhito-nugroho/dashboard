@@ -13,7 +13,8 @@ use App\Repositories\SuratTugasRepository;
  * perjalanan dinas, melengkapi Kuitansi & Rincian Biaya.
  *
  * Aturan otomatis (tanpa form input):
- * - Alat angkut : Kepala CDK => "Kendaraan Dinas", selain itu "Kendaraan Pribadi".
+ * - Alat angkut : default "Kendaraan Pribadi"; dapat diganti menjadi
+ *                 "Kendaraan Dinas" lewat parameter ?alat_angkut=dinas.
  * - Tingkat biaya: Kepala CDK => D, Kepala Seksi => E, selain itu => F.
  * - Pengikut    : dikosongkan.
  * - Akun        : kode rekening transaksi perjalanan dinas terkait
@@ -27,6 +28,9 @@ use App\Repositories\SuratTugasRepository;
 class SpdExportService
 {
     public const AKUN_DEFAULT = '5.1.02.04.01.0001';
+
+    public const ALAT_ANGKUT_PRIBADI = 'Kendaraan Pribadi';
+    public const ALAT_ANGKUT_DINAS   = 'Kendaraan Dinas';
 
     // Alias identitas instansi (sumber tunggal: App\Core\Instance).
     public const INSTANSI = Instance::INSTANSI;
@@ -63,8 +67,11 @@ class SpdExportService
     /**
      * Susun data SPD untuk satu pegawai dalam satu Surat Tugas.
      * Return null bila ST/pegawai tidak ditemukan.
+     *
+     * @param string|null $alatAngkut null/"pribadi" => Kendaraan Pribadi,
+     *                                "dinas" => Kendaraan Dinas.
      */
-    public function buildData(int $suratTugasId, string $nip): ?array
+    public function buildData(int $suratTugasId, string $nip, ?string $alatAngkut = null): ?array
     {
         $st = $this->suratTugas->find($suratTugasId);
         if ($st === null) {
@@ -111,7 +118,7 @@ class SpdExportService
             'pangkat' => $this->formatPangkat((string) ($peg['pangkat'] ?? '')),
             'jabatan' => $this->shortJabatan($jabatanFull),
             'tingkat' => $isKepalaCdk ? 'D' : ($isKasie ? 'E' : 'F'),
-            'alat_angkut' => $isKepalaCdk ? 'Kendaraan Dinas' : 'Kendaraan Pribadi',
+            'alat_angkut' => $this->normalizeAlatAngkut($alatAngkut),
             'maksud' => trim((string) $st['untuk']),
             'tempat_berangkat' => self::TEMPAT_BERANGKAT,
             'kota_tujuan' => $kotaTujuan,
@@ -133,7 +140,7 @@ class SpdExportService
      * ST di-resolve via surat_tugas_ref_id, fallback cocokkan nomor_surat_tugas.
      * Return null bila ST/NIP tidak bisa di-resolve.
      */
-    public function buildDataFromTransaksi(array $trx): ?array
+    public function buildDataFromTransaksi(array $trx, ?string $alatAngkut = null): ?array
     {
         $stId = (int) ($trx['surat_tugas_ref_id'] ?? 0);
         if ($stId <= 0) {
@@ -151,7 +158,20 @@ class SpdExportService
         if ($nip === '' || $nip === '-') {
             return null;
         }
-        return $this->buildData($stId, $nip);
+        return $this->buildData($stId, $nip, $alatAngkut);
+    }
+
+    /**
+     * Normalisasi pilihan alat angkut SPD. Default "Kendaraan Pribadi";
+     * nilai "dinas" (atau "Kendaraan Dinas") menghasilkan "Kendaraan Dinas".
+     */
+    public function normalizeAlatAngkut(?string $value): string
+    {
+        $v = strtolower(trim((string) $value));
+
+        return in_array($v, ['dinas', 'kendaraan dinas'], true)
+            ? self::ALAT_ANGKUT_DINAS
+            : self::ALAT_ANGKUT_PRIBADI;
     }
 
     /**

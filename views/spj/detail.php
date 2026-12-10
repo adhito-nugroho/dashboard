@@ -188,11 +188,35 @@ $kotaTujuanKosong = $suratTugas !== null
                                                     <i class="bi bi-file-earmark-x me-1"></i>Lembar 2
                                                 </button>
                                             <?php else: ?>
-                                                <a href="<?= base_url('spj/spd/' . $stId . '/' . $nipEncoded) ?>"
-                                                   target="_blank" rel="noopener"
-                                                   class="btn btn-sm btn-outline-danger" title="Pratinjau PDF SPD">
-                                                    <i class="bi bi-file-earmark-text me-1"></i>SPD
-                                                </a>
+                                                <div class="btn-group btn-group-sm">
+                                                    <a href="<?= base_url('spj/spd/' . $stId . '/' . $nipEncoded) ?>?alat_angkut=pribadi"
+                                                       target="_blank" rel="noopener"
+                                                       class="btn btn-sm btn-outline-danger" title="Pratinjau PDF SPD (default: Kendaraan Pribadi)">
+                                                        <i class="bi bi-file-earmark-text me-1"></i>SPD
+                                                    </a>
+                                                    <button type="button"
+                                                            class="btn btn-sm btn-outline-danger dropdown-toggle dropdown-toggle-split"
+                                                            data-bs-toggle="dropdown" aria-expanded="false"
+                                                            title="Pilih alat angkut SPD">
+                                                        <span class="visually-hidden">Pilih alat angkut SPD</span>
+                                                    </button>
+                                                    <ul class="dropdown-menu dropdown-menu-end">
+                                                        <li><h6 class="dropdown-header">Alat Angkut SPD</h6></li>
+                                                        <li>
+                                                            <a class="dropdown-item" target="_blank" rel="noopener"
+                                                               href="<?= base_url('spj/spd/' . $stId . '/' . $nipEncoded) ?>?alat_angkut=pribadi">
+                                                                <i class="bi bi-car-front me-2"></i>Kendaraan Pribadi
+                                                                <span class="text-muted">(default)</span>
+                                                            </a>
+                                                        </li>
+                                                        <li>
+                                                            <a class="dropdown-item" target="_blank" rel="noopener"
+                                                               href="<?= base_url('spj/spd/' . $stId . '/' . $nipEncoded) ?>?alat_angkut=dinas">
+                                                                <i class="bi bi-car-front-fill me-2"></i>Kendaraan Dinas
+                                                            </a>
+                                                        </li>
+                                                    </ul>
+                                                </div>
                                                 <a href="#"
                                                    data-sppd2-st="<?= $stId ?>"
                                                    data-sppd2-nip="<?= htmlspecialchars($nipKey, ENT_QUOTES) ?>"
