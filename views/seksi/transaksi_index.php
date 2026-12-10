@@ -560,10 +560,10 @@ $jumlahKotaKosong = count(array_filter($kotaTujuanKosongMap));
                                             </button>
                                         <?php else: ?>
                                             <div class="btn-group">
-                                                <a href="<?= base_url('spj/spd-transaksi/' . $t['id']) ?>?alat_angkut=pribadi"
+                                                <a href="<?= base_url('spj/spd-transaksi/' . $t['id']) ?>"
                                                    target="_blank" rel="noopener"
                                                    class="btn btn-outline-success btn-action-icon"
-                                                   data-bs-toggle="tooltip" data-bs-placement="top" title="Pratinjau PDF SPD (default: Kendaraan Pribadi)">
+                                                   data-bs-toggle="tooltip" data-bs-placement="top" title="Pratinjau PDF SPD (alat angkut default sesuai jabatan)">
                                                     <i class="bi bi-file-earmark-text"></i>
                                                 </a>
                                                 <button type="button"
@@ -578,7 +578,6 @@ $jumlahKotaKosong = count(array_filter($kotaTujuanKosongMap));
                                                         <a class="dropdown-item" target="_blank" rel="noopener"
                                                            href="<?= base_url('spj/spd-transaksi/' . $t['id']) ?>?alat_angkut=pribadi">
                                                             <i class="bi bi-car-front me-2"></i>Kendaraan Pribadi
-                                                            <span class="text-muted">(default)</span>
                                                         </a>
                                                     </li>
                                                     <li>
@@ -738,10 +737,10 @@ $jumlahKotaKosong = count(array_filter($kotaTujuanKosongMap));
                                     </button>
                                 <?php else: ?>
                                     <div class="btn-group <?= $bolehEdit ? 'flex-shrink-0' : 'flex-fill' ?>">
-                                        <a href="<?= base_url('spj/spd-transaksi/' . $t['id']) ?>?alat_angkut=pribadi"
+                                        <a href="<?= base_url('spj/spd-transaksi/' . $t['id']) ?>"
                                            target="_blank" rel="noopener"
                                            class="btn btn-sm btn-outline-success <?= $bolehEdit ? 'flex-shrink-0' : 'flex-fill' ?>"
-                                           data-bs-toggle="tooltip" title="Pratinjau PDF SPD (default: Kendaraan Pribadi)">
+                                           data-bs-toggle="tooltip" title="Pratinjau PDF SPD (alat angkut default sesuai jabatan)">
                                             <i class="bi bi-file-earmark-text me-1"></i>SPD PDF
                                         </a>
                                         <button type="button"
@@ -756,7 +755,6 @@ $jumlahKotaKosong = count(array_filter($kotaTujuanKosongMap));
                                                 <a class="dropdown-item" target="_blank" rel="noopener"
                                                    href="<?= base_url('spj/spd-transaksi/' . $t['id']) ?>?alat_angkut=pribadi">
                                                     <i class="bi bi-car-front me-2"></i>Kendaraan Pribadi
-                                                    <span class="text-muted">(default)</span>
                                                 </a>
                                             </li>
                                             <li>

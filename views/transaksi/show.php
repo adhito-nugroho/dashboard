@@ -318,9 +318,9 @@ function fmtRp($v): string { return 'Rp ' . number_format((float)$v, 0, ',', '.'
                     </button>
                 <?php else: ?>
                     <div class="btn-group btn-group-sm">
-                        <a href="<?= base_url('spj/spd-transaksi/' . $transaksi['id']) ?>?alat_angkut=pribadi"
+                        <a href="<?= base_url('spj/spd-transaksi/' . $transaksi['id']) ?>"
                            target="_blank" rel="noopener"
-                           class="btn btn-sm btn-outline-danger" title="Pratinjau PDF SPD (default: Kendaraan Pribadi)">
+                           class="btn btn-sm btn-outline-danger" title="Pratinjau PDF SPD (alat angkut default sesuai jabatan)">
                             <i class="bi bi-file-earmark-text me-1"></i>SPD PDF
                         </a>
                         <button type="button"
@@ -335,7 +335,6 @@ function fmtRp($v): string { return 'Rp ' . number_format((float)$v, 0, ',', '.'
                                 <a class="dropdown-item" target="_blank" rel="noopener"
                                    href="<?= base_url('spj/spd-transaksi/' . $transaksi['id']) ?>?alat_angkut=pribadi">
                                     <i class="bi bi-car-front me-2"></i>Kendaraan Pribadi
-                                    <span class="text-muted">(default)</span>
                                 </a>
                             </li>
                             <li>

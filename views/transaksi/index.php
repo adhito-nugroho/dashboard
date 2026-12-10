@@ -965,11 +965,11 @@ $isFiltered = !empty($activeFilterLabels);
                                                     </button>
                                                     <?php else: ?>
                                                     <div class="btn-group">
-                                                        <a href="<?= base_url('spj/spd-transaksi/' . $transaksi['id']) ?>?alat_angkut=pribadi"
+                                                        <a href="<?= base_url('spj/spd-transaksi/' . $transaksi['id']) ?>"
                                                            target="_blank" rel="noopener"
                                                            class="btn-action btn-action-print"
                                                            data-bs-toggle="tooltip"
-                                                           title="Pratinjau PDF SPD (default: Kendaraan Pribadi)">
+                                                           title="Pratinjau PDF SPD (alat angkut default sesuai jabatan)">
                                                             <i class="bi bi-file-earmark-text"></i>
                                                         </a>
                                                         <button type="button"
@@ -984,7 +984,6 @@ $isFiltered = !empty($activeFilterLabels);
                                                                 <a class="dropdown-item" target="_blank" rel="noopener"
                                                                    href="<?= base_url('spj/spd-transaksi/' . $transaksi['id']) ?>?alat_angkut=pribadi">
                                                                     <i class="bi bi-car-front me-2"></i>Kendaraan Pribadi
-                                                                    <span class="text-muted">(default)</span>
                                                                 </a>
                                                             </li>
                                                             <li>
@@ -1023,11 +1022,11 @@ $isFiltered = !empty($activeFilterLabels);
                                                 </button>
                                                 <?php else: ?>
                                                 <div class="btn-group">
-                                                    <a href="<?= base_url('spj/spd-transaksi/' . $transaksi['id']) ?>?alat_angkut=pribadi"
+                                                    <a href="<?= base_url('spj/spd-transaksi/' . $transaksi['id']) ?>"
                                                        target="_blank" rel="noopener"
                                                        class="btn-action btn-action-print"
                                                        data-bs-toggle="tooltip"
-                                                       title="Pratinjau PDF SPD (default: Kendaraan Pribadi)">
+                                                       title="Pratinjau PDF SPD (alat angkut default sesuai jabatan)">
                                                         <i class="bi bi-file-earmark-text"></i>
                                                     </a>
                                                     <button type="button"
@@ -1042,7 +1041,6 @@ $isFiltered = !empty($activeFilterLabels);
                                                             <a class="dropdown-item" target="_blank" rel="noopener"
                                                                href="<?= base_url('spj/spd-transaksi/' . $transaksi['id']) ?>?alat_angkut=pribadi">
                                                                 <i class="bi bi-car-front me-2"></i>Kendaraan Pribadi
-                                                                <span class="text-muted">(default)</span>
                                                             </a>
                                                         </li>
                                                         <li>

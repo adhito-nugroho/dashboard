@@ -13,8 +13,9 @@ use App\Repositories\SuratTugasRepository;
  * perjalanan dinas, melengkapi Kuitansi & Rincian Biaya.
  *
  * Aturan otomatis (tanpa form input):
- * - Alat angkut : default "Kendaraan Pribadi"; dapat diganti menjadi
- *                 "Kendaraan Dinas" lewat parameter ?alat_angkut=dinas.
+ * - Alat angkut : default "Kendaraan Pribadi", kecuali Kepala CDK (mis.
+ *                 Endang Handayani) default "Kendaraan Dinas". Pilihan dapat
+ *                 diganti lewat parameter ?alat_angkut=pribadi|dinas.
  * - Tingkat biaya: Kepala CDK => D, Kepala Seksi => E, selain itu => F.
  * - Pengikut    : dikosongkan.
  * - Akun        : kode rekening transaksi perjalanan dinas terkait
@@ -68,8 +69,9 @@ class SpdExportService
      * Susun data SPD untuk satu pegawai dalam satu Surat Tugas.
      * Return null bila ST/pegawai tidak ditemukan.
      *
-     * @param string|null $alatAngkut null/"pribadi" => Kendaraan Pribadi,
-     *                                "dinas" => Kendaraan Dinas.
+     * @param string|null $alatAngkut null => default sesuai jabatan
+     *                                (Kepala CDK: Dinas, lainnya: Pribadi);
+     *                                "pribadi"/"dinas" => pilihan eksplisit.
      */
     public function buildData(int $suratTugasId, string $nip, ?string $alatAngkut = null): ?array
     {
@@ -118,7 +120,10 @@ class SpdExportService
             'pangkat' => $this->formatPangkat((string) ($peg['pangkat'] ?? '')),
             'jabatan' => $this->shortJabatan($jabatanFull),
             'tingkat' => $isKepalaCdk ? 'D' : ($isKasie ? 'E' : 'F'),
-            'alat_angkut' => $this->normalizeAlatAngkut($alatAngkut),
+            'alat_angkut' => $this->normalizeAlatAngkut(
+                $alatAngkut,
+                $isKepalaCdk ? self::ALAT_ANGKUT_DINAS : self::ALAT_ANGKUT_PRIBADI
+            ),
             'maksud' => trim((string) $st['untuk']),
             'tempat_berangkat' => self::TEMPAT_BERANGKAT,
             'kota_tujuan' => $kotaTujuan,
@@ -162,16 +167,21 @@ class SpdExportService
     }
 
     /**
-     * Normalisasi pilihan alat angkut SPD. Default "Kendaraan Pribadi";
-     * nilai "dinas" (atau "Kendaraan Dinas") menghasilkan "Kendaraan Dinas".
+     * Normalisasi pilihan alat angkut SPD. Nilai kosong/tidak dikenal
+     * memakai $default (Kepala CDK: Dinas, lainnya: Pribadi).
      */
-    public function normalizeAlatAngkut(?string $value): string
+    public function normalizeAlatAngkut(?string $value, string $default = self::ALAT_ANGKUT_PRIBADI): string
     {
         $v = strtolower(trim((string) $value));
 
-        return in_array($v, ['dinas', 'kendaraan dinas'], true)
-            ? self::ALAT_ANGKUT_DINAS
-            : self::ALAT_ANGKUT_PRIBADI;
+        if (in_array($v, ['dinas', 'kendaraan dinas'], true)) {
+            return self::ALAT_ANGKUT_DINAS;
+        }
+        if (in_array($v, ['pribadi', 'kendaraan pribadi'], true)) {
+            return self::ALAT_ANGKUT_PRIBADI;
+        }
+
+        return $default;
     }
 
     /**
