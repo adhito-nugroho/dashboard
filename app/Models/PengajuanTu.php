@@ -352,7 +352,7 @@ class PengajuanTu
         $stmtT = $this->db->prepare("
             SELECT t.id, t.tanggal, t.tanggal_lunas_dibayar,
                    t.uraian, t.nilai, t.nomor_bukti, t.status,
-                   t.nama_penerima, t.jenis_transaksi,
+                   t.nama_penerima, t.jenis_transaksi, t.rekening_id,
                    r.kode_rekening, r.nama_rekening,
                    sk.nama_sub_kegiatan
             FROM transaksi t

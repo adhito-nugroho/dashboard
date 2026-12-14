@@ -123,10 +123,46 @@ function fmtRp2($v): string { return 'Rp ' . number_format((float)$v, 0, ',', '.
             </div>
             <?php endif; ?>
 
-            <?php if (!empty($h['rekenings'])): ?>
-            <!-- Rincian Rekening -->
+            <?php
+            // Rincian pemakaian per rekening: rencana (pengajuan_tu_rekening)
+            // digabung dengan rekening yang benar-benar dipakai transaksi
+            // terverifikasi, supaya dana TU tidak hanya tampil sebagai total global.
+            $pakaiPerRek = [];
+            foreach ($transaksis as $t) {
+                if (($t['status'] ?? '') !== 'diverifikasi') {
+                    continue;
+                }
+                $rid = (int) ($t['rekening_id'] ?? 0);
+                if ($rid > 0) {
+                    $pakaiPerRek[$rid] = ($pakaiPerRek[$rid] ?? 0) + (float) $t['nilai'];
+                }
+            }
+            $barisRekening = [];
+            foreach ($h['rekenings'] as $rek) {
+                $rid = (int) $rek['rekening_id'];
+                $barisRekening[$rid] = [
+                    'kode_rekening' => (string) $rek['kode_rekening'],
+                    'nama_rekening' => (string) $rek['nama_rekening'],
+                    'sub_label'     => $rek['kode_sub_kegiatan'] . ' – ' . $rek['nama_sub_kegiatan'],
+                    'nominal'       => (float) $rek['nominal'],
+                ];
+            }
+            foreach ($transaksis as $t) {
+                $rid = (int) ($t['rekening_id'] ?? 0);
+                if ($rid > 0 && !isset($barisRekening[$rid])) {
+                    $barisRekening[$rid] = [
+                        'kode_rekening' => (string) ($t['kode_rekening'] ?? ''),
+                        'nama_rekening' => (string) ($t['nama_rekening'] ?? ''),
+                        'sub_label'     => (string) ($t['nama_sub_kegiatan'] ?? ''),
+                        'nominal'       => null,
+                    ];
+                }
+            }
+            ?>
+            <?php if (!empty($barisRekening)): ?>
+            <!-- Rincian Rekening & Pemakaian -->
             <div class="mt-3">
-                <div class="text-muted mb-1" style="font-size:.72rem;">Rincian Rekening</div>
+                <div class="text-muted mb-1" style="font-size:.72rem;">Rincian Rekening &amp; Pemakaian</div>
                 <div class="table-responsive">
                     <table class="table table-sm align-middle mb-0" style="font-size:.82rem;">
                         <thead class="table-light">
@@ -134,30 +170,54 @@ function fmtRp2($v): string { return 'Rp ' . number_format((float)$v, 0, ',', '.
                                 <th>Rekening</th>
                                 <th>Sub Kegiatan</th>
                                 <th class="text-end">Nominal</th>
+                                <th class="text-end">Terpakai</th>
+                                <th class="text-end">Sisa</th>
                             </tr>
                         </thead>
                         <tbody>
-                            <?php $totalRekening = 0; foreach ($h['rekenings'] as $rek):
-                                $totalRekening += (float) $rek['nominal'];
+                            <?php $totalRekening = 0; $totalPakai = 0; foreach ($barisRekening as $rid => $rek):
+                                $nominalRek = $rek['nominal'];
+                                $pakaiRek   = (float) ($pakaiPerRek[$rid] ?? 0);
+                                $sisaRek    = $nominalRek !== null ? $nominalRek - $pakaiRek : null;
+                                $totalPakai += $pakaiRek;
+                                if ($nominalRek !== null) {
+                                    $totalRekening += $nominalRek;
+                                }
                             ?>
                                 <tr>
                                     <td>
                                         <div class="fw-semibold"><?= htmlspecialchars($rek['kode_rekening']) ?></div>
                                         <div class="text-muted"><?= htmlspecialchars($rek['nama_rekening']) ?></div>
                                     </td>
-                                    <td class="text-muted"><?= htmlspecialchars($rek['kode_sub_kegiatan'] . ' – ' . $rek['nama_sub_kegiatan']) ?></td>
-                                    <td class="text-end fw-semibold"><?= number_format((float) $rek['nominal'], 0, ',', '.') ?></td>
+                                    <td class="text-muted"><?= htmlspecialchars($rek['sub_label']) ?></td>
+                                    <td class="text-end fw-semibold">
+                                        <?php if ($nominalRek !== null): ?>
+                                            <?= number_format($nominalRek, 0, ',', '.') ?>
+                                        <?php else: ?>
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" title="Rekening dipakai transaksi tetapi tidak tercantum di rincian pengajuan TU">di luar rincian</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="text-end <?= $pakaiRek > 0 ? 'text-primary fw-semibold' : 'text-muted' ?>">
+                                        <?= $pakaiRek > 0 ? number_format($pakaiRek, 0, ',', '.') : '-' ?>
+                                    </td>
+                                    <td class="text-end <?= $sisaRek !== null && $sisaRek < -0.005 ? 'text-danger fw-semibold' : '' ?>">
+                                        <?= $sisaRek !== null ? number_format($sisaRek, 0, ',', '.') : '-' ?>
+                                    </td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
+                        <?php $selisihTotal = $totalRekening - $totalPakai; ?>
                         <tfoot class="table-light">
                             <tr>
                                 <td colspan="2" class="text-end fw-bold">Total</td>
                                 <td class="text-end fw-bold text-primary"><?= number_format($totalRekening, 0, ',', '.') ?></td>
+                                <td class="text-end fw-bold text-primary"><?= number_format($totalPakai, 0, ',', '.') ?></td>
+                                <td class="text-end fw-bold <?= $selisihTotal < -0.005 ? 'text-danger' : '' ?>"><?= number_format($selisihTotal, 0, ',', '.') ?></td>
                             </tr>
                         </tfoot>
                     </table>
                 </div>
+                <div class="form-text">Terpakai = transaksi berstatus terverifikasi yang terkait dengan TU ini, dirinci per rekening.</div>
             </div>
             <?php endif; ?>
         </div>
