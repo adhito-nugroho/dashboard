@@ -594,7 +594,7 @@ foreach ($pendingBySeksi as $ps) {
                     <select id="dashVerifDana" class="form-select form-select-sm">
                         <option value="">GU — Ganti Uang (default)</option>
                         <?php foreach (($pengajuanTuOptions ?? []) as $tu): ?>
-                            <option value="<?= (int) $tu['id'] ?>">TU — <?= htmlspecialchars((string) ($tu['nomor_pengajuan'] ?? '')) ?> · sisa Rp <?= number_format((float) ($tu['sisa_tersedia'] ?? 0), 0, ',', '.') ?></option>
+                            <option value="<?= (int) $tu['id'] ?>">TU — <?= htmlspecialchars((string) ($tu['sub_kegiatan_label'] ?? '')) ?><?= !empty($tu['kode_rekening_gabungan']) ? ' · Rek ' . htmlspecialchars((string) $tu['kode_rekening_gabungan']) : '' ?> · sisa Rp <?= number_format((float) ($tu['sisa_tersedia'] ?? 0), 0, ',', '.') ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>

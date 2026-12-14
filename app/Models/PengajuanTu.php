@@ -93,17 +93,38 @@ class PengajuanTu
      * Dipakai sebagai pilihan "dibayar dari dana TU" saat verifikasi transaksi
      * (default verifikasi tetap dana GU).
      *
+     * Tiap opsi membawa label sub kegiatan dan daftar kode rekening yang
+     * dicakup pengajuan (satu TU bisa berisi beberapa rekening dalam sub
+     * kegiatan yang sama).
+     *
      * @return array<int, array<string, mixed>>
      */
     public function getCairDenganSisa(): array
     {
+        $rows = $this->getAll('cair', null, null, null, null);
+        if (empty($rows)) {
+            return [];
+        }
+
+        // Kelompokkan kode rekening & sub kegiatan per pengajuan TU.
+        $rekMap = [];
+        foreach ($this->getRekeningsByTuIds(array_map(fn($r) => (int) $r['id'], $rows)) as $rr) {
+            $id = (int) $rr['pengajuan_tu_id'];
+            $rekMap[$id]['kode'][] = (string) $rr['kode_rekening'];
+            $rekMap[$id]['sub']    = trim(($rr['kode_sub_kegiatan'] ?? '') . ' ' . ($rr['nama_sub_kegiatan'] ?? ''));
+        }
+
         $out = [];
-        foreach ($this->getAll('cair', null, null, null, null) as $tu) {
+        foreach ($rows as $tu) {
             $sisa = (float) ($tu['nominal_cair'] ?? 0) - (float) ($tu['nominal_terpakai'] ?? 0);
             if ($sisa <= 0.005) {
                 continue;
             }
-            $tu['sisa_tersedia'] = $sisa;
+            $id = (int) $tu['id'];
+            $tu['sisa_tersedia']          = $sisa;
+            $tu['sub_kegiatan_label']     = $rekMap[$id]['sub']
+                ?? trim(($tu['kode_sub_kegiatan'] ?? '') . ' ' . ($tu['nama_sub_kegiatan'] ?? ''));
+            $tu['kode_rekening_gabungan'] = isset($rekMap[$id]['kode']) ? implode(', ', $rekMap[$id]['kode']) : '';
             $out[] = $tu;
         }
         return $out;

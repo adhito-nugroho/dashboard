@@ -1267,7 +1267,7 @@ $isFiltered = !empty($activeFilterLabels);
                     <select name="pengajuan_tu_id" id="verifDana" class="form-select">
                         <option value="">GU — Ganti Uang (default)</option>
                         <?php foreach (($pengajuanTuOptions ?? []) as $tu): ?>
-                            <option value="<?= (int) $tu['id'] ?>">TU — <?= htmlspecialchars((string) ($tu['nomor_pengajuan'] ?? '')) ?><?= !empty($tu['kode_seksi']) ? ' · ' . htmlspecialchars((string) $tu['kode_seksi']) : '' ?> · sisa Rp <?= number_format((float) ($tu['sisa_tersedia'] ?? 0), 0, ',', '.') ?></option>
+                            <option value="<?= (int) $tu['id'] ?>">TU — <?= htmlspecialchars((string) ($tu['sub_kegiatan_label'] ?? '')) ?><?= !empty($tu['kode_rekening_gabungan']) ? ' · Rek ' . htmlspecialchars((string) $tu['kode_rekening_gabungan']) : '' ?> · sisa Rp <?= number_format((float) ($tu['sisa_tersedia'] ?? 0), 0, ',', '.') ?></option>
                         <?php endforeach; ?>
                     </select>
                     <div class="form-text">Default GU. Pilih TU bila belanja ini dibayar dari dana TU.</div>
@@ -1344,7 +1344,7 @@ $isFiltered = !empty($activeFilterLabels);
                     <select name="pengajuan_tu_id" id="bulkDana" class="form-select">
                         <option value="">GU — Ganti Uang (default)</option>
                         <?php foreach (($pengajuanTuOptions ?? []) as $tu): ?>
-                            <option value="<?= (int) $tu['id'] ?>">TU — <?= htmlspecialchars((string) ($tu['nomor_pengajuan'] ?? '')) ?><?= !empty($tu['kode_seksi']) ? ' · ' . htmlspecialchars((string) $tu['kode_seksi']) : '' ?> · sisa Rp <?= number_format((float) ($tu['sisa_tersedia'] ?? 0), 0, ',', '.') ?></option>
+                            <option value="<?= (int) $tu['id'] ?>">TU — <?= htmlspecialchars((string) ($tu['sub_kegiatan_label'] ?? '')) ?><?= !empty($tu['kode_rekening_gabungan']) ? ' · Rek ' . htmlspecialchars((string) $tu['kode_rekening_gabungan']) : '' ?> · sisa Rp <?= number_format((float) ($tu['sisa_tersedia'] ?? 0), 0, ',', '.') ?></option>
                         <?php endforeach; ?>
                     </select>
                     <div class="form-text">Default GU. Berlaku untuk semua transaksi yang diverifikasi sekaligus.</div>

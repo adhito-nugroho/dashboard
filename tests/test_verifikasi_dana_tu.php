@@ -85,7 +85,19 @@ try {
     ]);
     $tuId = (int) $db->lastInsertId();
     $createdTu[] = $tuId;
-    $insertTuRek->execute([':tu' => $tuId, ':rekening' => $rekeningId, ':nominal' => 1000000]);
+    // Satu TU dicakup beberapa rekening pada sub kegiatan yang sama.
+    $rekSameSub = $db->query("
+        SELECT id, kode_rekening FROM rekening
+        WHERE sub_kegiatan_id = (SELECT sub_kegiatan_id FROM rekening WHERE id = {$rekeningId})
+        ORDER BY kode_rekening LIMIT 2
+    ")->fetchAll(PDO::FETCH_ASSOC);
+    if (!$rekSameSub) {
+        $rekSameSub = [['id' => $rekeningId, 'kode_rekening' => '']];
+    }
+    $nominalPerRek = (int) round(1000000 / count($rekSameSub));
+    foreach ($rekSameSub as $rr) {
+        $insertTuRek->execute([':tu' => $tuId, ':rekening' => (int) $rr['id'], ':nominal' => $nominalPerRek]);
+    }
 
     $insertTu->execute([
         ':nomor' => $tag . '-BELUM', ':seksi' => $seksiId, ':rekening' => $rekeningId,
@@ -152,6 +164,13 @@ try {
     $match = array_values(array_filter($opsi, fn($r) => (int) $r['id'] === $tuId));
     ok(count($match) === 1, 'TU cair muncul di opsi');
     ok(abs((float) ($match[0]['sisa_tersedia'] ?? 0) - 1000000) < 0.01, 'sisa_tersedia terisi benar');
+    ok(trim((string) ($match[0]['sub_kegiatan_label'] ?? '')) !== '', 'label sub kegiatan terisi');
+    ok(trim((string) ($match[0]['kode_rekening_gabungan'] ?? '')) !== '', 'kode rekening terisi');
+    $kodeDiharapkan = array_filter(array_column($rekSameSub, 'kode_rekening'));
+    foreach ($kodeDiharapkan as $kode) {
+        ok(str_contains((string) $match[0]['kode_rekening_gabungan'], $kode),
+            "kode rekening {$kode} tampil di opsi");
+    }
     ok(!array_filter($opsi, fn($r) => (int) $r['id'] === $tuBelumCairId), 'TU non-cair tidak muncul');
 
     echo "\n8. Verifikasi tanpa pilihan = GU\n";
