@@ -483,6 +483,7 @@ try {
         // Transfer Perjalanan Dinas (admin only) — berbasis transaksi
         ['ANY', '/transfer-perjadin', fn($m) => $transferPerjadinController->index()],
         ['POST', '/transfer-perjadin/save', fn($m) => $transferPerjadinController->save()],
+        ['GET', '#^/transfer-perjadin/show/(\d+)$#', fn($m) => $transferPerjadinController->show((int) $m[1])],
         ['GET', '/transfer-perjadin/export', fn($m) => $transferPerjadinController->export()],
         ['GET', '/transfer-perjadin/export-bank-jatim', fn($m) => $transferPerjadinController->exportBankJatim()],
         ['POST', '#^/transfer-perjadin/delete/(\d+)$#', fn($m) => $transferPerjadinController->delete((int) $m[1])],

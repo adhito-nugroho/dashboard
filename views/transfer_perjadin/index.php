@@ -90,7 +90,7 @@ sort($daftarSeksiCepat, SORT_NATURAL | SORT_FLAG_CASE);
                 Beri <strong>Nama Konfigurasi</strong>, lalu simpan. Transaksi yang sudah masuk konfigurasi tidak ditampilkan lagi dan bisa diunduh per nama konfigurasi di bawah.
                 Hanya transaksi berstatus <strong>diverifikasi</strong> yang diinput mulai <strong>Oktober 2026</strong> yang tampil; yang diinput sebelumnya dianggap sudah punya file konfigurasi.
                 Baris yang <strong>sudah masuk SPJ GU</strong> ditandai <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size:.7rem;">Cek: sudah SPJ GU</span>
-                dan <strong>tidak ikut disimpan</strong> ke konfigurasi — mencegah pembayaran dobel.
+                dan <strong>tidak ikut disimpan</strong> ke konfigurasi. Pada konfigurasi yang sudah tersimpan, baris seperti ini <strong>otomatis dilewati saat unduh</strong> — mencegah pembayaran dobel.
             </p>
         </div>
     </div>
@@ -313,7 +313,7 @@ tr.st-flash > td{animation:stFlashCell 1.4s ease;}
         <div class="card-header bg-white py-3 px-4 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-3">
             <div>
                 <h5 class="card-title fw-bold mb-0 text-dark"><i class="bi bi-archive text-success me-2"></i>Konfigurasi Tersimpan</h5>
-                <small class="text-muted">Setiap konfigurasi tersimpan dapat diunduh sebagai Excel (sheet Detail + Rekap) atau CSV Bank Jatim untuk upload internet banking. <strong>Hapus</strong> konfigurasi untuk mengembalikan transaksinya ke daftar perjalanan dinas yang belum dikonfigurasi.</small>
+                <small class="text-muted">Setiap konfigurasi tersimpan dapat diunduh sebagai Excel (sheet Detail + Rekap) atau CSV Bank Jatim untuk upload internet banking. Baris yang sudah masuk SPJ GU otomatis dilewati saat unduh (dilaporkan sebagai catatan) agar tidak terjadi pembayaran ganda. <strong>Hapus</strong> konfigurasi untuk mengembalikan transaksinya ke daftar perjalanan dinas yang belum dikonfigurasi.</small>
             </div>
             <span class="badge bg-success-subtle text-success border border-success-subtle text-nowrap"><?= (int) ($batchPagination['total'] ?? count($batches ?? [])) ?> konfigurasi</span>
         </div>
@@ -333,7 +333,7 @@ tr.st-flash > td{animation:stFlashCell 1.4s ease;}
                                 <th class="small align-top text-nowrap" style="width:150px;">Disimpan</th>
                                 <th class="text-end small align-top text-nowrap" style="width:120px;">Transaksi</th>
                                 <th class="text-end small align-top text-nowrap" style="width:150px;">Total Perjalanan Dinas</th>
-                                <th class="text-end small align-top text-nowrap" style="width:170px;">Unduh</th>
+                                <th class="text-end small align-top text-nowrap" style="width:250px;">Unduh</th>
                                 <th class="text-end pe-4 small align-top text-nowrap" style="width:90px;">Hapus</th>
                             </tr>
                         </thead>
@@ -345,12 +345,34 @@ tr.st-flash > td{animation:stFlashCell 1.4s ease;}
                                 ?>
                                 <tr>
                                     <td class="ps-4 align-top text-muted small"><?= ((int) ($batchPagination['page'] ?? 1) - 1) * (int) ($batchPagination['perPage'] ?? 10) + $nb ?></td>
-                                    <td class="align-top fw-semibold text-dark"><?= htmlspecialchars((string) $b['nama']) ?></td>
+                                    <td class="align-top fw-semibold text-dark">
+                                        <?= htmlspecialchars((string) $b['nama']) ?>
+                                        <?php $guBatch = $guPerBatch[(int) $b['id']] ?? []; ?>
+                                        <?php if (!empty($guBatch)): ?>
+                                            <details class="mt-1">
+                                                <summary class="text-warning-emphasis" style="font-size:.75rem;cursor:pointer;font-weight:500;">
+                                                    <i class="bi bi-exclamation-triangle-fill me-1"></i><?= count($guBatch) ?> baris sudah SPJ GU — akan dilewati saat unduh
+                                                </summary>
+                                                <ul class="mb-0 ps-3 text-muted" style="font-size:.72rem;">
+                                                    <?php foreach ($guBatch as $guInfo): ?>
+                                                        <li>
+                                                            <?= htmlspecialchars((string) $guInfo['nama']) ?>
+                                                            — <?= htmlspecialchars((string) $guInfo['nomor']) ?>
+                                                            (<?= htmlspecialchars((string) $guInfo['status']) ?>)
+                                                        </li>
+                                                    <?php endforeach; ?>
+                                                </ul>
+                                            </details>
+                                        <?php endif; ?>
+                                    </td>
                                     <td class="align-top text-muted small text-nowrap"><?= htmlspecialchars($fmtTanggalID(substr((string) $b['created_at'], 0, 10)) . ' ' . substr((string) $b['created_at'], 11, 5)) ?></td>
                                     <td class="align-top text-end font-monospace text-nowrap"><?= (int) $b['jml'] ?></td>
                                     <td class="align-top text-end font-monospace fw-medium text-nowrap">Rp <?= number_format($totalPerjadinBatch, 0, ',', '.') ?></td>
                                     <td class="align-top text-end text-nowrap">
                                         <div class="d-inline-flex gap-1">
+                                            <a href="<?= base_url('transfer-perjadin/show/' . (int) $b['id']) ?>" class="btn btn-sm btn-outline-secondary text-nowrap" title="Lihat rincian konfigurasi (read-only)">
+                                                <i class="bi bi-list-ul me-1"></i>Rincian
+                                            </a>
                                             <a href="<?= base_url('transfer-perjadin/export') ?>?batch_id=<?= (int) $b['id'] ?>" class="btn btn-sm btn-success text-nowrap" title="Unduh Excel Detail + Rekap">
                                                 <i class="bi bi-file-earmark-excel me-1"></i>Excel
                                             </a>

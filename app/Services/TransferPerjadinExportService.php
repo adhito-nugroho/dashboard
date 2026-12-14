@@ -44,12 +44,16 @@ class TransferPerjadinExportService
 
     /**
      * @param array<int, array{uraian?:string, nama?:string, nilai?:float, transfer_ke?:string, potongan?:float}> $rows
+     * @param array<int, array{nama:string, nomor:string, status:string}> $guRows baris yang dilewati (sudah SPJ GU)
      */
-    public function buildSpreadsheet(array $rows): Spreadsheet
+    public function buildSpreadsheet(array $rows, array $guRows = []): Spreadsheet
     {
         $spreadsheet = new Spreadsheet();
         $this->buildRekapSheet($spreadsheet->getActiveSheet(), $rows);
         $this->buildDetailSheet($spreadsheet->createSheet(), $rows);
+        if ($guRows !== []) {
+            $this->buildCatatanSheet($spreadsheet->createSheet(), $guRows);
+        }
         $spreadsheet->setActiveSheetIndex(0);
         return $spreadsheet;
     }
@@ -264,6 +268,50 @@ class TransferPerjadinExportService
         $sheet->freezePane('A' . ($headerRow + 1));
     }
 
+    /**
+     * Sheet pemberitahuan: baris yang sudah masuk SPJ GU sehingga dilewati
+     * dari file transfer (mencegah pembayaran ganda).
+     *
+     * @param array<int, array{nama:string, nomor:string, status:string}> $guRows
+     */
+    private function buildCatatanSheet(\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet, array $guRows): void
+    {
+        $sheet->setTitle('Catatan');
+
+        $sheet->mergeCells('A1:C1');
+        $sheet->setCellValue('A1', 'CATATAN UNDUHAN');
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14)->getColor()->setRGB('FFFFFF');
+        $sheet->getStyle('A1')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('9A3412');
+        $sheet->getStyle('A1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->getRowDimension(1)->setRowHeight(24);
+
+        $sheet->mergeCells('A2:C2');
+        $sheet->setCellValue(
+            'A2',
+            'Baris berikut sudah masuk SPJ GU dan kemungkinan sudah dibayar. Baris ini DILEWATI dari file transfer agar tidak terjadi pembayaran ganda.'
+        );
+        $sheet->getStyle('A2')->getFont()->setSize(10)->getColor()->setRGB('9A3412');
+        $sheet->getStyle('A2')->getAlignment()->setWrapText(true)->setVertical(Alignment::VERTICAL_TOP);
+        $sheet->getRowDimension(2)->setRowHeight(32);
+
+        $headerRow = 4;
+        $this->writeHeader($sheet, $headerRow, ['Nama Penerima', 'Nomor SPJ GU', 'Status']);
+
+        $row = $headerRow + 1;
+        foreach ($guRows as $info) {
+            $sheet->setCellValue('A' . $row, (string) ($info['nama'] ?? ''));
+            $sheet->setCellValue('B' . $row, (string) ($info['nomor'] ?? ''));
+            $sheet->setCellValue('C' . $row, (string) ($info['status'] ?? ''));
+            $this->applyThinBorders($sheet, 'A' . $row . ':C' . $row);
+            $row++;
+        }
+
+        foreach (['A' => 34, 'B' => 24, 'C' => 14] as $col => $width) {
+            $sheet->getColumnDimension($col)->setWidth($width);
+        }
+        $sheet->freezePane('A' . ($headerRow + 1));
+    }
+
     private function writeHeader(\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet, int $headerRow, array $headers): void
     {
         $col = 'A';
@@ -294,8 +342,9 @@ class TransferPerjadinExportService
 
     /**
      * @param array<int, array> $rows
+     * @param array<int, array{nama:string, nomor:string, status:string}> $guRows
      */
-    public function download(array $rows, ?string $filename = null): void
+    public function download(array $rows, ?string $filename = null, array $guRows = []): void
     {
         $filename = $filename ?: ('Transfer_Perjalanan_Dinas_' . date('Ymd_His') . '.xlsx');
 
@@ -316,7 +365,7 @@ class TransferPerjadinExportService
         }
         ob_start();
         try {
-            $writer = new Xlsx($this->buildSpreadsheet($rows));
+            $writer = new Xlsx($this->buildSpreadsheet($rows, $guRows));
             $writer->save($tmp);
         } finally {
             $junk = (string) ob_get_clean();

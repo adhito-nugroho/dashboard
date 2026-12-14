@@ -85,6 +85,26 @@ class TransferPerjadinController
         $batchOffset = ($batchPage - 1) * $batchPerPage;
         $batches = array_slice($batches, $batchOffset, $batchPerPage);
 
+        // Peringatan "sudah SPJ GU" per konfigurasi tersimpan. Baris tersebut
+        // akan dilewati saat unduh agar tidak dibayar dua kali; peringatan
+        // ditampilkan sebelum pengguna mengunduh.
+        $batchTransaksiIds = [];
+        $allBatchTrxIds    = [];
+        foreach ($batches as $b) {
+            $bid = (int) $b['id'];
+            $ids = array_map(
+                static fn(array $r): int => (int) $r['id'],
+                $this->model->getBatchTransaksi($bid)
+            );
+            $batchTransaksiIds[$bid] = $ids;
+            $allBatchTrxIds = array_merge($allBatchTrxIds, $ids);
+        }
+        $guMapIndex = $allBatchTrxIds !== [] ? $this->model->getGuTransaksiMap($allBatchTrxIds) : [];
+        $guPerBatch = [];
+        foreach ($batchTransaksiIds as $bid => $ids) {
+            $guPerBatch[$bid] = array_intersect_key($guMapIndex, array_flip($ids));
+        }
+
         $batchQuery = array_filter([
             'tahun' => (string) $tahun,
             'input_dari' => (string) ($inputDari ?? ''),
@@ -114,6 +134,88 @@ class TransferPerjadinController
         $activePage = 'transfer_perjadin';
         $viewFile = __DIR__ . '/../../views/transfer_perjadin/index.php';
         include __DIR__ . '/../../views/layout.php';
+    }
+
+    // ──────────────────────────────────────────────────────────
+    // SHOW / RINCIAN (read-only)
+    // ──────────────────────────────────────────────────────────
+
+    /**
+     * Rincian konfigurasi transfer yang sudah tersimpan — hanya untuk dilihat,
+     * bukan aksi transfer ulang. Baris dikelompokkan per penerima transfer
+     * (Transfer Ke) beserta subtotal, dan baris yang sudah masuk SPJ GU
+     * ditandai karena akan dilewati saat unduh.
+     */
+    public function show(int $batchId): void
+    {
+        $this->requireAdmin();
+
+        $batch = $this->model->getBatch($batchId);
+        if ($batch === null) {
+            $this->redirectWithMessage(base_url('transfer-perjadin'), 'error', 'Konfigurasi tidak ditemukan.');
+            return;
+        }
+
+        $rows  = $this->model->getBatchTransaksi($batchId);
+        $guMap = $this->model->getGuTransaksiMap(
+            array_map(static fn(array $r): int => (int) $r['id'], $rows)
+        );
+        ['groups' => $groups, 'totals' => $totals] = $this->buildRincianGroups($rows);
+
+        $pageTitle  = 'Rincian Transfer — ' . $batch['nama'];
+        $activePage = 'transfer_perjadin';
+        $viewFile   = __DIR__ . '/../../views/transfer_perjadin/show.php';
+        include __DIR__ . '/../../views/layout.php';
+    }
+
+    /**
+     * Kelompokkan baris konfigurasi per Transfer Ke beserta subtotalnya
+     * untuk halaman rincian (read-only).
+     *
+     * @param array<int, array<string, mixed>> $rows hasil TransferPerjadin::getBatchTransaksi()
+     * @return array{groups: array<string, array<string, mixed>>, totals: array{jml:int, nilai:float, potongan:float, bersih:float}}
+     */
+    private function buildRincianGroups(array $rows): array
+    {
+        $groups = [];
+        $totals = ['jml' => 0, 'nilai' => 0.0, 'potongan' => 0.0, 'bersih' => 0.0];
+        foreach ($rows as $r) {
+            $label = trim((string) ($r['transfer_ke'] ?? ''));
+            if ($label === '') {
+                $label = '(Belum ditentukan)';
+            }
+            $key = TransferPerjadinExportService::normNama($label);
+            if (!isset($groups[$key])) {
+                $groups[$key] = [
+                    'label' => $label, 'jml' => 0, 'nilai' => 0.0,
+                    'potongan' => 0.0, 'bersih' => 0.0, 'rows' => [],
+                ];
+            }
+
+            $nilai    = (float) ($r['nilai'] ?? 0);
+            $potongan = (float) ($r['potongan'] ?? 0);
+            $groups[$key]['jml']++;
+            $groups[$key]['nilai']    += $nilai;
+            $groups[$key]['potongan'] += $potongan;
+            $groups[$key]['bersih']   += $nilai - $potongan;
+            $groups[$key]['rows'][]    = $r;
+
+            $totals['jml']++;
+            $totals['nilai']    += $nilai;
+            $totals['potongan'] += $potongan;
+            $totals['bersih']   += $nilai - $potongan;
+        }
+
+        // Urutkan per penerima; penerima kosong diletakkan paling akhir.
+        uksort($groups, 'strcmp');
+        $emptyKey = TransferPerjadinExportService::normNama('(Belum ditentukan)');
+        if (isset($groups[$emptyKey])) {
+            $empty = $groups[$emptyKey];
+            unset($groups[$emptyKey]);
+            $groups[$emptyKey] = $empty;
+        }
+
+        return ['groups' => $groups, 'totals' => $totals];
     }
 
     // ──────────────────────────────────────────────────────────
@@ -290,23 +392,26 @@ class TransferPerjadinController
             return;
         }
 
-        $rows = $this->getBatchExportRows($batchId);
-
-        if ($rows === []) {
-            $this->redirectWithMessage(base_url('transfer-perjadin'), 'error', 'Konfigurasi "' . $batch['nama'] . '" belum berisi transaksi.');
-            return;
-        }
-
+        // Baris yang sudah masuk SPJ GU tidak boleh ditransfer ulang, tetapi
+        // unduhan tetap dilanjutkan: baris tersebut dikeluarkan dari file dan
+        // hanya dilaporkan sebagai catatan (di halaman + sheet "Catatan").
         $guRows = $this->barisSudahSpjGu($batchId);
-        if ($guRows !== []) {
-            $this->redirectWithMessage(base_url('transfer-perjadin'), 'error', $this->pesanBatalUnduh($guRows));
+        $rows = $this->getBatchExportRows($batchId, array_keys($guRows));
+
+        if ($rows === [] && $guRows === []) {
+            $this->redirectWithMessage(
+                base_url('transfer-perjadin'),
+                'error',
+                'Konfigurasi "' . $batch['nama'] . '" belum berisi transaksi.'
+            );
+            return;
         }
 
         $filename = 'Transfer_Perjalanan_Dinas_'
             . TransferPerjadinExportService::safeFilename((string) $batch['nama'])
             . '_' . date('Ymd_His') . '.xlsx';
         try {
-            (new TransferPerjadinExportService())->download($rows, $filename);
+            (new TransferPerjadinExportService())->download($rows, $filename, $guRows);
         } catch (\Throwable $e) {
             error_log('TransferPerjadinController::export error: ' . $e->getMessage());
             $this->redirectWithMessage(base_url('transfer-perjadin'), 'error', 'Gagal membuat file Excel. Silakan coba lagi.');
@@ -333,15 +438,25 @@ class TransferPerjadinController
             return;
         }
 
-        $rows = $this->getBatchExportRows($batchId);
+        // Sama seperti Excel: baris yang sudah SPJ GU dilewati, unduhan tetap
+        // jalan. CSV Bank Jatim tidak boleh diberi komentar tambahan, jadi
+        // pemberitahuannya lewat pesan halaman (flash).
+        $guRows = $this->barisSudahSpjGu($batchId);
+        $rows = $this->getBatchExportRows($batchId, array_keys($guRows));
         if ($rows === []) {
-            $this->redirectWithMessage(base_url('transfer-perjadin'), 'error', 'Konfigurasi "' . $batch['nama'] . '" belum berisi transaksi.');
+            $this->redirectWithMessage(
+                base_url('transfer-perjadin'),
+                'error',
+                $guRows !== []
+                    ? 'Semua transaksi pada konfigurasi "' . $batch['nama'] . '" sudah masuk SPJ GU, jadi tidak ada baris yang bisa ditransfer.'
+                    : 'Konfigurasi "' . $batch['nama'] . '" belum berisi transaksi.'
+            );
             return;
         }
 
-        $guRows = $this->barisSudahSpjGu($batchId);
         if ($guRows !== []) {
-            $this->redirectWithMessage(base_url('transfer-perjadin'), 'error', $this->pesanBatalUnduh($guRows));
+            $_SESSION['flash_message'] = $this->pesanLewatiUnduh($guRows);
+            $_SESSION['flash_type'] = 'warning';
         }
 
         $config = require __DIR__ . '/../../config/bank_jatim.php';
@@ -410,25 +525,35 @@ class TransferPerjadinController
     }
 
     /**
+     * Pesan ringkas untuk baris yang dilewati karena sudah masuk SPJ GU.
+     * Detail lengkap tetap ditampilkan pada peringatan di daftar konfigurasi
+     * dan (untuk Excel) pada sheet "Catatan".
+     *
      * @param array<int, array{nama:string, nomor:string, status:string}> $guRows
      */
-    private function pesanBatalUnduh(array $guRows): string
+    private function pesanLewatiUnduh(array $guRows): string
     {
-        $bagian = [];
+        $nama = [];
         foreach ($guRows as $id => $info) {
-            $bagian[] = ($info['nama'] !== '' ? $info['nama'] : 'Trx #' . $id)
-                . ' — ' . $info['nomor'] . ' (' . $info['status'] . ')';
+            $namaInfo = trim((string) ($info['nama'] ?? ''));
+            $nama[] = $namaInfo !== '' ? $namaInfo : 'Trx #' . $id;
         }
-        return 'Unduhan dibatalkan. Baris berikut sudah masuk SPJ GU dan kemungkinan sudah dibayar, '
-            . 'jadi tidak boleh ditransfer lagi: ' . implode('; ', $bagian)
-            . '. Hapus konfigurasi ini lalu buat ulang tanpa baris tersebut.';
+        $contoh = array_slice($nama, 0, 5);
+        return 'Unduhan dilanjutkan tanpa ' . count($guRows) . ' baris yang sudah masuk SPJ GU: '
+            . implode(', ', $contoh)
+            . (count($nama) > count($contoh) ? ', dll.' : '')
+            . ' (tidak ikut ditransfer agar tidak terjadi pembayaran ganda).';
     }
 
-    private function getBatchExportRows(int $batchId): array
+    private function getBatchExportRows(int $batchId, array $excludeIds = []): array
     {
+        $exclude = array_flip(array_map('intval', $excludeIds));
         $configured = $this->model->getBatchTransaksi($batchId);
         $rows = [];
         foreach ($configured as $c) {
+            if (isset($exclude[(int) ($c['id'] ?? 0)])) {
+                continue;
+            }
             $rows[] = [
                 'uraian' => (string) ($c['uraian'] ?? ''),
                 'nama' => (string) ($c['nama_penerima'] ?? ''),
