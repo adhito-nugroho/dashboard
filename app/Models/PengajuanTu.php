@@ -89,6 +89,49 @@ class PengajuanTu
     }
 
     /**
+     * Pengajuan TU berstatus cair yang masih punya sisa dana.
+     * Dipakai sebagai pilihan "dibayar dari dana TU" saat verifikasi transaksi
+     * (default verifikasi tetap dana GU).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function getCairDenganSisa(): array
+    {
+        $out = [];
+        foreach ($this->getAll('cair', null, null, null, null) as $tu) {
+            $sisa = (float) ($tu['nominal_cair'] ?? 0) - (float) ($tu['nominal_terpakai'] ?? 0);
+            if ($sisa <= 0.005) {
+                continue;
+            }
+            $tu['sisa_tersedia'] = $sisa;
+            $out[] = $tu;
+        }
+        return $out;
+    }
+
+    /**
+     * Sisa dana TU yang masih bisa dipakai membayar belanja:
+     * nominal_cair − total transaksi terverifikasi yang terkait.
+     * Return null bila pengajuan TU tidak ditemukan.
+     */
+    public function getSisaDana(int $tuId): ?float
+    {
+        $stmt = $this->db->prepare('SELECT nominal_cair FROM pengajuan_tu WHERE id = :id');
+        $stmt->execute([':id' => $tuId]);
+        $cair = $stmt->fetchColumn();
+        if ($cair === false) {
+            return null;
+        }
+        $stmtPakai = $this->db->prepare("
+            SELECT COALESCE(SUM(nilai), 0)
+            FROM transaksi
+            WHERE pengajuan_tu_id = :tu AND status = 'diverifikasi'
+        ");
+        $stmtPakai->execute([':tu' => $tuId]);
+        return (float) $cair - (float) $stmtPakai->fetchColumn();
+    }
+
+    /**
      * Hitung total pengajuan TU (untuk pagination).
      */
     public function countAll(

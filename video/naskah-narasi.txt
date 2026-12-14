@@ -1,0 +1,26 @@
+SMARTA - NASKAH NARASI VIDEO 60 DETIK
+
+01  (0:00.3)  Bagaimana memastikan setiap rupiah anggaran terpantau akurat?
+02  (0:04.3)  SMARTA. Sistem Monitoring Anggaran Realisasi Terpadu dan Akurat.
+03  (0:09.8)  Pagu, realisasi, dan sisa anggaran dalam satu dashboard real time.
+04  (0:15.1)  Analisa sisa per rekening, lengkap dengan prioritas realisasi.
+05  (0:19.5)  Proyeksi penyerapan mencegah belanja menumpuk di akhir tahun.
+06  (0:23.5)  Kas dan bank terkendali: saldo, plafon, hingga pencairan GU.
+07  (0:28.7)  Verifikasi berjenjang, dari pengajuan seksi hingga BKU dan SIPD.
+08  (0:33.5)  Transfer perjalanan dinas otomatis, siap diunggah ke Bank Jatim.
+09  (0:37.9)  Terintegrasi dengan aplikasi Surat Tugas: nomor ST, pegawai, dan tujuan tersinkron otomatis.
+10  (0:44.7)  Rincian biaya dan terbilang otomatis, SPJ, SPD, dan lembar dua SPPD siap dalam satu klik.
+11  (0:51.8)  SMARTA. Terpadu, akurat, transparan. Inovasi ASN untuk anggaran yang lebih baik.
+
+TEKS DI LAYAR
+- Intro : PROPOSAL INOVASI ASN 2026 / SMARTA / Sistem Monitoring Anggaran Realisasi Terpadu dan Akurat
+- Scene 01: 01 / DASHBOARD  -  Satu Dashboard, Semua Terlihat
+- Scene 02: 02 / ANALISA  -  Analisa Sisa Anggaran
+- Scene 03: 03 / PERENCANAAN  -  Rencana & Proyeksi Kas
+- Scene 04: 04 / KAS & BANK  -  Kas & Bank Terkendali
+- Scene 05: 05 / TRANSAKSI  -  Verifikasi Satu Alur
+- Scene 06: 06 / PERJADIN  -  Perjalanan Dinas Otomatis
+- Scene 07: 07 / SURAT TUGAS  -  Terintegrasi Surat Tugas
+- Scene 08: 08 / SPJ  -  Rincian Biaya Otomatis
+- Scene 09: 09 / SPJ SATU KLIK  -  SPJ Satu Klik
+- Outro : Terpadu. Akurat. Transparan. / SMARTA / PROPOSAL INOVASI ASN 2026

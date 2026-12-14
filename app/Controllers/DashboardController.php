@@ -74,6 +74,14 @@ class DashboardController {
             $bulanIni          = (int) date('m');
             $kasRingkasan      = $this->kasBankModel ? $this->kasBankModel->getRingkasan($bulanIni, $tahun) : null;
 
+            // Opsi "dibayar dari dana TU" pada modal verifikasi (default GU).
+            $pengajuanTuOptions = [];
+            try {
+                $pengajuanTuOptions = (new \App\Models\PengajuanTu(\Database::getConnection()))->getCairDenganSisa();
+            } catch (\Throwable $e) {
+                error_log('Gagal memuat opsi pengajuan TU: ' . $e->getMessage());
+            }
+
             $pageTitle  = 'Dashboard Admin';
             $activePage = 'dashboard';
             $viewFile   = __DIR__ . '/../../views/dashboard/admin.php';

@@ -149,8 +149,10 @@ function fmtRp($v): string { return 'Rp ' . number_format((float)$v, 0, ',', '.'
                     <div class="mt-1">
                         <?php if (($transaksi['sumber_dana'] ?? 'UP') === 'LS'): ?>
                             <span class="badge bg-info px-2 py-1" style="font-size:.75rem;" title="Dibayar langsung Bank Jatim Kas Daerah ke rekanan — tidak mengurangi kas bendahara">LS — Langsung (Kasda)</span>
+                        <?php elseif (!empty($transaksi['pengajuan_tu_id'])): ?>
+                            <span class="badge bg-warning text-dark px-2 py-1" style="font-size:.75rem;" title="Belanja dibayar dari dana TU — tidak dihitung sebagai potensi GU">TU — Tambah Uang</span>
                         <?php else: ?>
-                            <span class="badge bg-secondary px-2 py-1" style="font-size:.75rem;" title="Via kas bendahara — mengurangi saldo kas">UP — Kas Bendahara</span>
+                            <span class="badge bg-secondary px-2 py-1" style="font-size:.75rem;" title="Via kas bendahara — mengurangi saldo kas">UP — Kas Bendahara (GU)</span>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -497,6 +499,14 @@ function fmtRp($v): string { return 'Rp ' . number_format((float)$v, 0, ',', '.'
                 <label class="form-label small fw-bold">Tanggal Lunas Dibayar <span class="text-danger">*</span></label>
                 <input type="date" name="tanggal_lunas_dibayar" class="form-control" value="<?= date('Y-m-d') ?>" required>
                 <div class="form-text">Menentukan bulan kas/BKU transaksi ini tercatat. Default hari ini.</div>
+                <label class="form-label small fw-bold mt-3">Dibayar dari Dana</label>
+                <select name="pengajuan_tu_id" class="form-select">
+                    <option value="">GU — Ganti Uang (default)</option>
+                    <?php foreach (($pengajuanTuOptions ?? []) as $tu): ?>
+                        <option value="<?= (int) $tu['id'] ?>">TU — <?= htmlspecialchars((string) ($tu['nomor_pengajuan'] ?? '')) ?><?= !empty($tu['kode_seksi']) ? ' · ' . htmlspecialchars((string) $tu['kode_seksi']) : '' ?> · sisa Rp <?= number_format((float) ($tu['sisa_tersedia'] ?? 0), 0, ',', '.') ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <div class="form-text">Default GU. Pilih TU bila belanja ini dibayar dari dana TU.</div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>

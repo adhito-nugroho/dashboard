@@ -589,6 +589,15 @@ foreach ($pendingBySeksi as $ps) {
                         <span class="fw-bold text-dark" id="verifNilai">—</span>
                     </div>
                 </div>
+                <div class="mb-2">
+                    <label for="dashVerifDana" class="form-label small fw-semibold mb-1">Dibayar dari Dana</label>
+                    <select id="dashVerifDana" class="form-select form-select-sm">
+                        <option value="">GU — Ganti Uang (default)</option>
+                        <?php foreach (($pengajuanTuOptions ?? []) as $tu): ?>
+                            <option value="<?= (int) $tu['id'] ?>">TU — <?= htmlspecialchars((string) ($tu['nomor_pengajuan'] ?? '')) ?> · sisa Rp <?= number_format((float) ($tu['sisa_tersedia'] ?? 0), 0, ',', '.') ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
                 <p class="mb-0 text-muted" style="font-size:var(--fs-sm);">Setujui transaksi ini?</p>
             </div>
             <div class="modal-footer py-2 border-top">
@@ -617,6 +626,12 @@ foreach ($pendingBySeksi as $ps) {
         form.method = 'POST';
         form.action = BASE_URL + 'transaksi/verifikasi/' + id;
         form.style.display = 'none';
+        const danaSel = document.getElementById('dashVerifDana');
+        const danaInput = document.createElement('input');
+        danaInput.type = 'hidden';
+        danaInput.name = 'pengajuan_tu_id';
+        danaInput.value = danaSel ? danaSel.value : '';
+        form.appendChild(danaInput);
         document.body.appendChild(form);
         form.submit();
     }
@@ -633,6 +648,8 @@ foreach ($pendingBySeksi as $ps) {
             }
             if (verifNomorEl) verifNomorEl.textContent = nomor;
             if (verifNilaiEl) verifNilaiEl.textContent = nilai;
+            const dashDanaSel = document.getElementById('dashVerifDana');
+            if (dashDanaSel) dashDanaSel.value = '';
             new bootstrap.Modal(modalVerif).show();
         });
     });

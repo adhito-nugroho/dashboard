@@ -162,6 +162,9 @@ class TransaksiController
             $activePage = 'transaksi';
             $viewFile   = __DIR__ . '/../../views/transaksi/index.php';
 
+            // Opsi "dibayar dari dana TU" pada modal verifikasi (default GU).
+            $pengajuanTuOptions = $this->pengajuanTuOptions();
+
             include __DIR__ . '/../../views/layout.php';
         } catch (\Exception $e) {
             $this->handleError('Failed to load transactions: ' . $e->getMessage());
@@ -195,6 +198,10 @@ class TransaksiController
             $pageTitle  = 'Detail Transaksi #' . $id;
             $activePage = 'transaksi';
             $viewFile   = __DIR__ . '/../../views/transaksi/show.php';
+
+            // Opsi "dibayar dari dana TU" pada modal verifikasi (default GU).
+            $pengajuanTuOptions = $this->pengajuanTuOptions();
+
             include __DIR__ . '/../../views/layout.php';
         } catch (\Exception $e) {
             $this->handleError('Gagal memuat transaksi: ' . $e->getMessage());
@@ -719,9 +726,14 @@ class TransaksiController
                 $this->redirectWithMessage($redirectUrl, 'error', 'Tanggal lunas dibayar tidak valid (format YYYY-MM-DD)');
                 return;
             }
-            $result = $this->transaksiModel->verifikasiBatch($validIds, $userId, $tanggalLunas);
-            $this->logAudit($userId, 'verifikasi_batch_transaksi_admin', 'transaksi', null, "Verifikasi massal {$result['verified']} transaksi (lewati {$result['skipped']}): " . implode(',', $validIds));
-
+            [$pengajuanTuId, $tuError] = $this->resolvePengajuanTu($validIds, $_POST['pengajuan_tu_id'] ?? null);
+            if ($tuError !== null) {
+                $redirectUrl = !empty($_POST['redirect_to']) ? (string) $_POST['redirect_to'] : base_url('transaksi');
+                $this->redirectWithMessage($redirectUrl, 'error', $tuError);
+                return;
+            }
+            $result = $this->transaksiModel->verifikasiBatch($validIds, $userId, $tanggalLunas, $pengajuanTuId);
+            $this->logAudit($userId, 'verifikasi_batch_transaksi_admin', 'transaksi', null, "Verifikasi massal {$result['verified']} transaksi (lewati {$result['skipped']}, dana: " . ($pengajuanTuId !== null ? 'TU#' . $pengajuanTuId : 'GU') . "): " . implode(',', $validIds));
             $redirectUrl = !empty($_POST['redirect_to']) ? $_POST['redirect_to'] : base_url('transaksi');
             if ($result['verified'] > 0) {
                 $msg = "Berhasil memverifikasi {$result['verified']} transaksi.";
@@ -1061,8 +1073,14 @@ class TransaksiController
             $this->redirectWithMessage(base_url('transaksi'), 'error', 'Tanggal lunas dibayar tidak valid (format YYYY-MM-DD)');
             return;
         }
-        $ok = $this->transaksiModel->verifikasi($id, 'diverifikasi', $userId, '', $tanggalLunas);
-        $this->logAudit($userId, 'verifikasi_transaksi', 'transaksi', $id, 'Verifikasi transaksi id ' . $id . ' (lunas: ' . ($tanggalLunas ?? date('Y-m-d')) . ')');
+        [$pengajuanTuId, $tuError] = $this->resolvePengajuanTu([$id], $_POST['pengajuan_tu_id'] ?? null);
+        if ($tuError !== null) {
+            $redirectUrl = !empty($_POST['redirect_to']) ? (string) $_POST['redirect_to'] : base_url('transaksi');
+            $this->redirectWithMessage($redirectUrl, 'error', $tuError);
+            return;
+        }
+        $ok = $this->transaksiModel->verifikasi($id, 'diverifikasi', $userId, '', $tanggalLunas, $pengajuanTuId);
+        $this->logAudit($userId, 'verifikasi_transaksi', 'transaksi', $id, 'Verifikasi transaksi id ' . $id . ' (lunas: ' . ($tanggalLunas ?? date('Y-m-d')) . ', dana: ' . ($pengajuanTuId !== null ? 'TU#' . $pengajuanTuId : 'GU') . ')');
         $redirectUrl = !empty($_POST['redirect_to']) ? (string) $_POST['redirect_to'] : base_url('transaksi');
         $this->redirectWithMessage($redirectUrl, $ok ? 'success' : 'error', $ok ? 'Transaksi berhasil diverifikasi (lunas: ' . date('d/m/Y', strtotime($tanggalLunas ?? date('Y-m-d'))) . ')' : 'Gagal memverifikasi transaksi');
     }
@@ -1138,6 +1156,85 @@ class TransaksiController
         $_SESSION['flash_type'] = $ok ? 'success' : 'error';
         header('Location: ' . $url);
         exit;
+    }
+
+    /**
+     * Daftar pengajuan TU berstatus cair yang masih punya sisa dana, untuk
+     * pilihan "dibayar dari dana TU" pada modal verifikasi. Default verifikasi
+     * adalah dana GU, jadi daftar ini opsional.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function pengajuanTuOptions(): array
+    {
+        try {
+            return (new \App\Models\PengajuanTu(\Database::getConnection()))->getCairDenganSisa();
+        } catch (\Throwable $e) {
+            error_log('Gagal memuat opsi pengajuan TU: ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
+     * Validasi pilihan dana saat verifikasi.
+     *
+     * Kosong = dana GU (default). Bila diisi, transaksi akan dikaitkan ke
+     * pengajuan TU tersebut; dana TU harus sudah cair dan total nilai transaksi
+     * yang diverifikasi tidak boleh melebihi sisa dana TU (ditegakkan, bukan
+     * sekadar peringatan).
+     *
+     * @param int[] $ids transaksi yang akan diverifikasi
+     * @return array{0: ?int, 1: ?string} [pengajuan_tu_id, pesan error]
+     */
+    private function resolvePengajuanTu(array $ids, mixed $raw): array
+    {
+        if (is_array($raw)) {
+            return [null, 'Pengajuan TU tidak valid'];
+        }
+        $raw = trim((string) $raw);
+        if ($raw === '') {
+            return [null, null];
+        }
+
+        $tuId = (int) $raw;
+        if ($tuId <= 0) {
+            return [null, 'Pengajuan TU tidak valid'];
+        }
+
+        try {
+            $db = \Database::getConnection();
+            $tuModel = new \App\Models\PengajuanTu($db);
+            $tu = $tuModel->getById($tuId);
+            if (!$tu) {
+                return [null, 'Pengajuan TU tidak ditemukan'];
+            }
+            if (($tu['status'] ?? '') !== 'cair') {
+                return [null, 'Pengajuan TU harus berstatus cair agar bisa dipakai membayar'];
+            }
+
+            $total = 0.0;
+            foreach ($ids as $id) {
+                $trx = $this->transaksiModel->getById((int) $id);
+                if ($trx && ($trx['status'] ?? '') === 'diajukan') {
+                    $total += (float) ($trx['nilai'] ?? 0);
+                }
+            }
+
+            $sisa = $tuModel->getSisaDana($tuId) ?? 0.0;
+
+            if ($total > $sisa + 0.005) {
+                return [null, sprintf(
+                    'Nilai transaksi (Rp %s) melebihi sisa dana TU (Rp %s). Transaksi tidak dapat diverifikasi dengan dana TU ini.',
+                    number_format($total, 0, ',', '.'),
+                    number_format(max(0, $sisa), 0, ',', '.')
+                )];
+            }
+
+            return [$tuId, null];
+        } catch (\Throwable $e) {
+            error_log('Gagal memvalidasi pengajuan TU: ' . $e->getMessage());
+            return [null, 'Gagal memvalidasi dana TU: ' . $e->getMessage()];
+        }
     }
 
     private function logAudit(int $userId, string $aksi, string $tabel, ?int $recordId, string $keterangan): void

@@ -492,8 +492,11 @@ class Transaksi
      * Status 'diverifikasi' => diberikan nomor bukti resmi sesuai urutan verifikasi,
      *   tanggal_lunas_dibayar = tanggal yang dipilih admin (default hari ini / tanggal SPJ dibayar).
      * Status lain (ditolak) => tanggal lunas dikosongkan lagi.
+     *
+     * $pengajuanTuId diisi bila admin memilih transaksi dibayar dari dana TU
+     * (default null = dana GU/UP).
      */
-    public function verifikasi(int $id, string $status, int $verifBy, string $catatan, ?string $tanggalLunas = null): bool
+    public function verifikasi(int $id, string $status, int $verifBy, string $catatan, ?string $tanggalLunas = null, ?int $pengajuanTuId = null): bool
     {
         try {
             $trx = $this->getById($id);
@@ -525,7 +528,8 @@ class Transaksi
                         diverifikasi_by = :verif_by,
                         diverifikasi_at = NOW(),
                         tanggal_lunas_dibayar = :tanggal_lunas,
-                        catatan_verifikasi = :catatan
+                        catatan_verifikasi = :catatan,
+                        pengajuan_tu_id = :pengajuan_tu_id
                     WHERE id = :id
                 ");
                 $tglLunas = self::normalizeTanggalLunas($tanggalLunas) ?? date('Y-m-d');
@@ -533,6 +537,7 @@ class Transaksi
                 $stmt->bindParam(':verif_by', $verifBy, PDO::PARAM_INT);
                 $stmt->bindParam(':tanggal_lunas', $tglLunas, PDO::PARAM_STR);
                 $stmt->bindParam(':catatan', $catatan, PDO::PARAM_STR);
+                $stmt->bindValue(':pengajuan_tu_id', $pengajuanTuId, $pengajuanTuId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
                 $stmt->bindParam(':id', $id, PDO::PARAM_INT);
                 $stmt->execute();
                 return true;
@@ -590,6 +595,17 @@ class Transaksi
                 // status 'diajukan': tautan dilepas di UPDATE bawah.
             }
 
+            // Pengaman SPJ TU: batal verifikasi tidak boleh merusak TU yang
+            // sudah ditutup (selesai). TU yang masih cair boleh dilepas.
+            if (!empty($trx['pengajuan_tu_id'])) {
+                $stmtT = $this->db->prepare('SELECT status FROM pengajuan_tu WHERE id = :id');
+                $stmtT->execute([':id' => (int) $trx['pengajuan_tu_id']]);
+                $statusT = $stmtT->fetchColumn();
+                if ($statusT === 'selesai') {
+                    return false;
+                }
+            }
+
             $time = strtotime($trx['tanggal']) ?: time();
             $bulan = (int) date('m', $time);
             $tahun = (int) date('Y', $time);
@@ -604,6 +620,7 @@ class Transaksi
                     diverifikasi_at = NULL,
                     tanggal_lunas_dibayar = NULL,
                     pengajuan_gu_id = NULL,
+                    pengajuan_tu_id = NULL,
                     catatan_verifikasi = NULL
                 WHERE id = :id AND status = 'diverifikasi'
             ");
@@ -1142,11 +1159,12 @@ class Transaksi
      * Hanya yang berstatus 'diajukan' yang diproses (mamakai logika yang sama
      * dengan verifikasi satuan: nomor bukti resmi + tanggal lunas pilihan admin,
      * default hari ini); sisanya dilewati agar tidak mengubah data yang sudah final.
+     * $pengajuanTuId mengaitkan seluruh transaksi ke satu pengajuan TU (opsional).
      *
      * @param int[] $ids
      * @return array{verified:int, skipped:int}
      */
-    public function verifikasiBatch(array $ids, int $verifBy, ?string $tanggalLunas = null): array
+    public function verifikasiBatch(array $ids, int $verifBy, ?string $tanggalLunas = null, ?int $pengajuanTuId = null): array
     {
         $validIds = array_values(array_filter(array_map('intval', $ids), fn($id) => $id > 0));
         if (empty($validIds)) {
@@ -1166,7 +1184,7 @@ class Transaksi
                     $skipped++;
                     continue;
                 }
-                if ($this->verifikasi($id, 'diverifikasi', $verifBy, '', $tanggalLunas)) {
+                if ($this->verifikasi($id, 'diverifikasi', $verifBy, '', $tanggalLunas, $pengajuanTuId)) {
                     $verified++;
                 } else {
                     $skipped++;

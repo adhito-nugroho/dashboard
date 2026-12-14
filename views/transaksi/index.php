@@ -878,6 +878,11 @@ $isFiltered = !empty($activeFilterLabels);
 
                                     <!-- Status (Clear hierarchy, no clash with badges) -->
                                     <td class="text-center">
+                                        <?php if (!empty($transaksi['pengajuan_tu_id'])): ?>
+                                            <div class="mb-1">
+                                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle" style="font-size:0.68rem;" title="Belanja dibayar dari dana TU — tidak dihitung sebagai potensi GU">TU</span>
+                                            </div>
+                                        <?php endif; ?>
                                         <?php if (($transaksi['sumber_dana'] ?? 'UP') === 'LS'): ?>
                                             <div class="mb-1">
                                                 <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size:0.68rem;" title="Dibayar langsung Bank Jatim Kas Daerah ke rekanan — tidak mengurangi kas bendahara">LS</span>
@@ -1257,6 +1262,16 @@ $isFiltered = !empty($activeFilterLabels);
                     <input type="date" name="tanggal_lunas_dibayar" id="verifTanggalLunas" class="form-control" value="<?= date('Y-m-d') ?>" required>
                     <div class="form-text">Menentukan bulan kas/BKU transaksi ini tercatat. Default hari ini.</div>
                 </div>
+                <div class="mt-2 mb-0">
+                    <label for="verifDana" class="form-label trx-modal-label">Dibayar dari Dana</label>
+                    <select name="pengajuan_tu_id" id="verifDana" class="form-select">
+                        <option value="">GU — Ganti Uang (default)</option>
+                        <?php foreach (($pengajuanTuOptions ?? []) as $tu): ?>
+                            <option value="<?= (int) $tu['id'] ?>">TU — <?= htmlspecialchars((string) ($tu['nomor_pengajuan'] ?? '')) ?><?= !empty($tu['kode_seksi']) ? ' · ' . htmlspecialchars((string) $tu['kode_seksi']) : '' ?> · sisa Rp <?= number_format((float) ($tu['sisa_tersedia'] ?? 0), 0, ',', '.') ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <div class="form-text">Default GU. Pilih TU bila belanja ini dibayar dari dana TU.</div>
+                </div>
             </div>
             <div class="modal-footer trx-modal-foot">
                 <button type="button" class="btn btn-sm btn-outline-secondary px-3" data-bs-dismiss="modal">Batal</button>
@@ -1324,6 +1339,16 @@ $isFiltered = !empty($activeFilterLabels);
                     <input type="date" name="tanggal_lunas_dibayar" id="bulkTanggalLunas" class="form-control" value="<?= date('Y-m-d') ?>" required>
                     <div class="form-text">Berlaku untuk semua transaksi yang diverifikasi sekaligus.</div>
                 </div>
+                <div class="mt-2 mb-0">
+                    <label for="bulkDana" class="form-label trx-modal-label">Dibayar dari Dana</label>
+                    <select name="pengajuan_tu_id" id="bulkDana" class="form-select">
+                        <option value="">GU — Ganti Uang (default)</option>
+                        <?php foreach (($pengajuanTuOptions ?? []) as $tu): ?>
+                            <option value="<?= (int) $tu['id'] ?>">TU — <?= htmlspecialchars((string) ($tu['nomor_pengajuan'] ?? '')) ?><?= !empty($tu['kode_seksi']) ? ' · ' . htmlspecialchars((string) $tu['kode_seksi']) : '' ?> · sisa Rp <?= number_format((float) ($tu['sisa_tersedia'] ?? 0), 0, ',', '.') ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <div class="form-text">Default GU. Berlaku untuk semua transaksi yang diverifikasi sekaligus.</div>
+                </div>
                 <div id="bulk-verif-inputs"></div>
             </div>
             <div class="modal-footer trx-modal-foot">
@@ -1386,6 +1411,9 @@ document.addEventListener('DOMContentLoaded', function () {
             if (verifTanggalInput && !verifTanggalInput.value) {
                 verifTanggalInput.value = new Date().toISOString().slice(0, 10);
             }
+            // Setiap kali modal dibuka, dana kembali ke default GU.
+            const verifDanaSel = document.getElementById('verifDana');
+            if (verifDanaSel) verifDanaSel.value = '';
             if (modalVerifEl && typeof bootstrap !== 'undefined') {
                 const modal = bootstrap.Modal.getInstance(modalVerifEl) || new bootstrap.Modal(modalVerifEl);
                 modal.show();
@@ -1575,6 +1603,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     verifInputsContainer.appendChild(hiddenInput);
                 });
             }
+
+            // Setiap kali modal dibuka, dana kembali ke default GU.
+            const bulkDanaSel = document.getElementById('bulkDana');
+            if (bulkDanaSel) bulkDanaSel.value = '';
 
             if (modalBulkVerifEl && typeof bootstrap !== 'undefined') {
                 const modal = bootstrap.Modal.getInstance(modalBulkVerifEl) || new bootstrap.Modal(modalBulkVerifEl);
