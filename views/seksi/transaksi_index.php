@@ -185,6 +185,79 @@
     font-size: 0.8rem;
     font-weight: 600;
 }
+/* Rekap nilai transaksi (seluruh hasil filter, bukan per halaman) */
+.seksi-rekap {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+@media (max-width: 991.98px) {
+    .seksi-rekap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.seksi-rekap-card {
+    display: block;
+    min-width: 0;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 0.7rem 0.9rem;
+    box-shadow: 0 0.125rem 0.25rem rgba(15, 23, 42, 0.04);
+    color: inherit;
+    text-decoration: none;
+    transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+a.seksi-rekap-card:hover {
+    border-color: #94a3b8;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+    color: inherit;
+    text-decoration: none;
+}
+.seksi-rekap-card.total {
+    border-left-color: #1b4332;
+    background: linear-gradient(180deg, #f5faf7, #fff);
+}
+.seksi-rekap-card.menunggu { border-left-color: #f59e0b; }
+.seksi-rekap-card.verifikasi { border-left-color: #16a34a; }
+.seksi-rekap-card.tolak { border-left-color: #dc2626; }
+.seksi-rekap-card.active {
+    outline: 2px solid #1b4332;
+    outline-offset: -2px;
+}
+.seksi-rekap-label {
+    display: block;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748b;
+    margin-bottom: 0.1rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.seksi-rekap-value {
+    display: block;
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.seksi-rekap-card.total .seksi-rekap-value {
+    font-size: 1.3rem;
+    color: #1b4332;
+}
+.seksi-rekap-sub {
+    display: block;
+    font-size: 0.72rem;
+    color: #64748b;
+    margin-top: 0.1rem;
+}
 </style>
 
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
@@ -314,6 +387,58 @@ $jumlahKotaKosong = count(array_filter($kotaTujuanKosongMap));
         </form>
     </div>
 </div>
+
+<?php
+// ---- Rekap nilai: seluruh hasil filter, bukan hanya baris di halaman ini ----
+$rekapNominal    = is_array($rekapNominal ?? null) ? $rekapNominal : [];
+$rekapPerStatus  = $rekapNominal['per_status'] ?? [];
+$rekapJumlahAll  = (int) ($rekapNominal['jumlah'] ?? 0);
+$rekapTotalAll   = (float) ($rekapNominal['total'] ?? 0);
+$rekapAktif      = ($curStatus !== '' && isset($rekapPerStatus[$curStatus]))
+    ? $rekapPerStatus[$curStatus]
+    : ['jumlah' => $rekapJumlahAll, 'total' => $rekapTotalAll];
+$rekapStatusMeta = [
+    'diajukan'     => ['Menunggu Verifikasi', 'menunggu', 'bi-hourglass-split'],
+    'diverifikasi' => ['Diverifikasi', 'verifikasi', 'bi-check2-circle'],
+    'ditolak'      => ['Ditolak', 'tolak', 'bi-x-circle'],
+];
+$rekapQsBase = array_filter([
+    'bulan'        => $curBulan,
+    'tahun'        => $curTahun,
+    'q'            => $curQ !== '' ? $curQ : null,
+    'input_dari'   => $curInputDari !== '' ? $curInputDari : null,
+    'input_sampai' => $curInputSampai !== '' ? $curInputSampai : null,
+    'per_page'     => $pagination['perPage'] ?? 10,
+], static fn ($v) => $v !== null && $v !== '');
+?>
+<?php if ($rekapJumlahAll > 0 || $hasFilter): ?>
+<div class="seksi-rekap" role="status" aria-label="Rekap nilai transaksi">
+    <div class="seksi-rekap-card total">
+        <span class="seksi-rekap-label">Total Nilai<?= $curStatus !== '' ? ' &middot; ' . htmlspecialchars($statusOpts[$curStatus] ?? $curStatus) : '' ?></span>
+        <span class="seksi-rekap-value" title="Rp <?= number_format($rekapAktif['total'], 0, ',', '.') ?>">
+            Rp <?= number_format($rekapAktif['total'], 0, ',', '.') ?>
+        </span>
+        <span class="seksi-rekap-sub">
+            <?= number_format($rekapAktif['jumlah'], 0, ',', '.') ?> transaksi
+            <?= $hasFilter ? '&middot; sesuai filter aktif' : '&middot; seluruh data' ?>
+        </span>
+    </div>
+    <?php foreach ($rekapStatusMeta as $stKey => [$stLabel, $stClass, $stIcon]):
+        $stRekap = $rekapPerStatus[$stKey] ?? ['jumlah' => 0, 'total' => 0.0];
+        $stHref = base_url('seksi/transaksi') . '?' . http_build_query(['status' => $stKey] + $rekapQsBase);
+    ?>
+    <a href="<?= htmlspecialchars($stHref) ?>"
+       class="seksi-rekap-card <?= $stClass ?> <?= $curStatus === $stKey ? 'active' : '' ?>"
+       title="Tampilkan transaksi berstatus <?= htmlspecialchars($stLabel) ?>">
+        <span class="seksi-rekap-label"><i class="bi <?= $stIcon ?> me-1"></i><?= htmlspecialchars($stLabel) ?></span>
+        <span class="seksi-rekap-value" title="Rp <?= number_format($stRekap['total'], 0, ',', '.') ?>">
+            Rp <?= number_format($stRekap['total'], 0, ',', '.') ?>
+        </span>
+        <span class="seksi-rekap-sub"><?= number_format($stRekap['jumlah'], 0, ',', '.') ?> transaksi</span>
+    </a>
+    <?php endforeach; ?>
+</div>
+<?php endif; ?>
 
 <div class="card border-0 shadow-sm" style="border-radius:14px;overflow:hidden;">
     <div class="card-body p-0">

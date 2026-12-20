@@ -91,6 +91,9 @@ class SeksiTransaksiController
         // Opsi A: hitung counter per pill hormati filter lain (ignore status) — 1 query GROUP BY, bukan N+1
         $statusCounts = $this->transaksiModel->getStatusCountsBySeksi($userId, $bulan, $tahun, $q ?: null, $inputDari, $inputSampai);
 
+        // Rekap nominal (total uang + per status) untuk seluruh hasil filter, bukan per halaman.
+        $rekapNominal = $this->transaksiModel->getNominalRekapBySeksi($userId, $bulan, $tahun, $q ?: null, $inputDari, $inputSampai);
+
         // tahun list untuk dropdown (dari transaksi user)
         $tahunList = [];
         try {

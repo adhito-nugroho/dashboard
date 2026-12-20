@@ -824,6 +824,87 @@ class Transaksi
     }
 
     /**
+     * Rekap nominal (jumlah baris + total nilai) per status untuk halaman 'Transaksi Saya'.
+     * Filter bulan/tahun/q/tanggal input dihormati, status sengaja diabaikan agar
+     * rekap per status bisa dipakai sekaligus sebagai counter & total seluruh data.
+     *
+     * @return array{jumlah:int,total:float,per_status:array<string,array{jumlah:int,total:float}>}
+     */
+    public function getNominalRekapBySeksi(?int $inputBy, ?int $bulan = null, ?int $tahun = null, ?string $q = null, ?string $inputDari = null, ?string $inputSampai = null): array
+    {
+        $empty = [
+            'jumlah' => 0,
+            'total' => 0.0,
+            'per_status' => [
+                'diajukan' => ['jumlah' => 0, 'total' => 0.0],
+                'diverifikasi' => ['jumlah' => 0, 'total' => 0.0],
+                'ditolak' => ['jumlah' => 0, 'total' => 0.0],
+            ],
+        ];
+        try {
+            $conditions = [];
+            $params = [];
+            if ($inputBy !== null) {
+                $conditions[] = 't.input_by = :input_by';
+                $params[':input_by'] = $inputBy;
+            }
+            if ($bulan !== null && $bulan >= 1 && $bulan <= 12) {
+                $conditions[] = 'MONTH(COALESCE(t.tanggal_lunas_dibayar, DATE(t.diverifikasi_at), t.tanggal)) = :bulan';
+                $params[':bulan'] = $bulan;
+            }
+            if ($tahun !== null && $tahun > 0) {
+                $conditions[] = 'YEAR(COALESCE(t.tanggal_lunas_dibayar, DATE(t.diverifikasi_at), t.tanggal)) = :tahun';
+                $params[':tahun'] = $tahun;
+            }
+            if ($q !== null && trim($q) !== '') {
+                $conditions[] = '(t.uraian LIKE :q_uraian OR t.nomor_bukti LIKE :q_bukti OR t.nama_penerima LIKE :q_penerima)';
+                $kw = '%' . trim($q) . '%';
+                $params[':q_uraian'] = $kw;
+                $params[':q_bukti'] = $kw;
+                $params[':q_penerima'] = $kw;
+            }
+            // Filter tanggal input ke sistem (created_at; fallback ke tanggal transaksi bila NULL).
+            $tglInput = 'DATE(COALESCE(t.created_at, t.tanggal))';
+            if ($inputDari !== null && $inputDari !== '') {
+                $conditions[] = "{$tglInput} >= :input_dari";
+                $params[':input_dari'] = $inputDari;
+            }
+            if ($inputSampai !== null && $inputSampai !== '') {
+                $conditions[] = "{$tglInput} <= :input_sampai";
+                $params[':input_sampai'] = $inputSampai;
+            }
+            $where = $conditions ? 'WHERE ' . implode(' AND ', $conditions) : '';
+            $stmt = $this->db->prepare("
+                SELECT t.status, COUNT(*) AS jumlah, COALESCE(SUM(t.nilai), 0) AS total
+                FROM transaksi t
+                {$where}
+                GROUP BY t.status
+            ");
+            foreach ($params as $k => $v) {
+                $type = is_int($v) ? PDO::PARAM_INT : PDO::PARAM_STR;
+                $stmt->bindValue($k, $v, $type);
+            }
+            $stmt->execute();
+
+            $rekap = $empty;
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $statusKey = (string) ($row['status'] ?? '');
+                $jumlah = (int) ($row['jumlah'] ?? 0);
+                $total = (float) ($row['total'] ?? 0);
+                $rekap['jumlah'] += $jumlah;
+                $rekap['total'] += $total;
+                if (isset($rekap['per_status'][$statusKey])) {
+                    $rekap['per_status'][$statusKey] = ['jumlah' => $jumlah, 'total' => $total];
+                }
+            }
+            return $rekap;
+        } catch (PDOException $e) {
+            error_log('Error nominal rekap seksi: ' . $e->getMessage());
+            return $empty;
+        }
+    }
+
+    /**
      * Get transaksi milik seksi (untuk halaman 'Transaksi Saya') — legacy wrapper, tetap kompatibel
      */
     public function getBySeksi(int $seksiId, ?int $inputBy = null): array
