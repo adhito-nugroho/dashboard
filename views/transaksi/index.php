@@ -823,13 +823,12 @@ $isFiltered = !empty($activeFilterLabels);
                                     <input type="checkbox" class="form-check-input trx-checkbox" id="check-all-trx" title="Pilih Semua di Halaman Ini">
                                 </th>
                                 <th width="3%" class="text-center">No</th>
-                                <th width="9%">Tanggal Verifikasi / Bayar</th>
-                                <th width="10%">Seksi</th>
-                                <th width="36%">Uraian</th>
+                                <th width="8%" style="white-space:normal;">Tanggal Verifikasi /<br>Bayar</th>
+                                <th width="9%">Seksi</th>
+                                <th width="44%">Uraian</th>
                                 <th width="13%" class="text-end text-nowrap pe-3">Nilai (Rp)</th>
-                                <th width="10%">Nomor Bukti</th>
-                                <th width="11%" class="text-center">Status</th>
-                                <th width="9%" class="text-center">Aksi</th>
+                                <th width="12%" class="text-center">Status</th>
+                                <th width="8%" class="text-center">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -897,17 +896,6 @@ $isFiltered = !empty($activeFilterLabels);
                                         <span class="fw-bold text-dark font-monospace" style="font-size: 0.9rem;">
                                             Rp&nbsp;<?= number_format($transaksi['nilai'], 0, ',', '.') ?>
                                         </span>
-                                    </td>
-
-                                    <!-- Nomor Bukti -->
-                                    <td>
-                                        <div class="d-flex align-items-center gap-1 font-monospace text-xs <?= ($st === 'diajukan' || stripos((string)($transaksi['nomor_bukti'] ?? ''), 'DRAFT') !== false) ? 'text-warning-emphasis' : 'text-secondary' ?>">
-                                            <i class="bi bi-receipt opacity-50"></i>
-                                            <span><?= htmlspecialchars($transaksi['nomor_bukti'] ?: '-') ?></span>
-                                            <?php if ($st === 'diajukan' || stripos((string)($transaksi['nomor_bukti'] ?? ''), 'DRAFT') !== false): ?>
-                                                <span class="badge bg-secondary bg-opacity-10 text-secondary border-0" style="font-size:0.65rem;padding:1px 4px;">Draft</span>
-                                            <?php endif; ?>
-                                        </div>
                                     </td>
 
                                     <!-- Status (Clear hierarchy, no clash with badges) -->
@@ -1138,7 +1126,7 @@ $isFiltered = !empty($activeFilterLabels);
                                 </tr>
                                 <!-- Strip detail info anggaran (expand-on-click) -->
                                 <tr class="trx-extra">
-                                    <td colspan="9">
+                                    <td colspan="8">
                                         <div class="trx-extra-grid">
                                             <div class="trx-extra-item">
                                                 <span>Seksi</span>
@@ -1174,7 +1162,7 @@ $isFiltered = !empty($activeFilterLabels);
                                 <td class="text-end text-nowrap py-3 fw-bold text-dark font-monospace" style="font-size: 0.95rem;">
                                     Rp&nbsp;<?= number_format($totalNilai, 0, ',', '.') ?>
                                 </td>
-                                <td colspan="3"></td>
+                                <td colspan="2"></td>
                             </tr>
                         </tfoot>
                     </table>
