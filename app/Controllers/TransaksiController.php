@@ -56,6 +56,7 @@ class TransaksiController
             $filterSubKegiatan = isset($_GET['sub_kegiatan_id']) && $_GET['sub_kegiatan_id'] !== '' ? (int) $_GET['sub_kegiatan_id'] : null;
             $filterSeksi        = isset($_GET['seksi_id']) && $_GET['seksi_id'] !== '' ? (int) $_GET['seksi_id'] : null;
             $filterStatus      = isset($_GET['status']) && $_GET['status'] !== '' ? $_GET['status'] : null;
+            $filterMetode      = isset($_GET['metode']) && in_array($_GET['metode'], ['GU', 'TU', 'LS'], true) ? $_GET['metode'] : null;
             // Filter periode tanggal (format YYYY-MM-DD, tanggal efektif realisasi)
             $filterDari   = isset($_GET['dari'])   && preg_match('/^\d{4}-\d{2}-\d{2}$/', trim((string) $_GET['dari']))   ? trim((string) $_GET['dari'])   : null;
             $filterSampai = isset($_GET['sampai']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', trim((string) $_GET['sampai'])) ? trim((string) $_GET['sampai']) : null;
@@ -83,7 +84,7 @@ class TransaksiController
             }
 
             // Check if any filter is active
-            $hasFilter = $filterBulan !== null || $filterKegiatan !== null || $filterSubKegiatan !== null || $filterSeksi !== null || $filterStatus !== null || $filterDari !== null || $filterSampai !== null || $filterInputDari !== null || $filterInputSampai !== null;
+            $hasFilter = $filterBulan !== null || $filterKegiatan !== null || $filterSubKegiatan !== null || $filterSeksi !== null || $filterStatus !== null || $filterMetode !== null || $filterDari !== null || $filterSampai !== null || $filterInputDari !== null || $filterInputSampai !== null;
             // Bila periode tanggal diisi, filter Bulan/Tahun diabaikan (periode lebih spesifik)
             $queryBulan = ($filterDari !== null || $filterSampai !== null) ? null : $filterBulan;
             $queryTahun = ($filterDari !== null || $filterSampai !== null) ? null : $filterTahun;
@@ -94,7 +95,7 @@ class TransaksiController
             }
 
             if ($hasFilter) {
-                $transaksis = $this->transaksiModel->getWithFilters($queryBulan, $queryTahun, $filterKegiatan, $filterSubKegiatan, $filterStatus, $filterDari, $filterSampai, $filterInputDari, $filterInputSampai, $filterQ ?: null, $filterSeksi);
+                $transaksis = $this->transaksiModel->getWithFilters($queryBulan, $queryTahun, $filterKegiatan, $filterSubKegiatan, $filterStatus, $filterDari, $filterSampai, $filterInputDari, $filterInputSampai, $filterQ ?: null, $filterSeksi, $filterMetode);
             } else {
                 $transaksis = $this->transaksiModel->getAll();
             }
@@ -137,6 +138,7 @@ class TransaksiController
                 'sub_kegiatan_id' => $filterSubKegiatan,
                 'seksi_id'        => $filterSeksi,
                 'status'          => $filterStatus,
+                'metode'          => $filterMetode,
                 'dari'            => $filterDari,
                 'sampai'          => $filterSampai,
                 'input_dari'      => $filterInputDari,

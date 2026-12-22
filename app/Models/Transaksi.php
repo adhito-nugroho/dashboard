@@ -23,7 +23,7 @@ class Transaksi
      * @param int|null $subKegiatanId
      * @return array
      */
-    public function getWithFilters(?int $bulan = null, ?int $tahun = null, ?int $kegiatanId = null, ?int $subKegiatanId = null, ?string $status = null, ?string $dari = null, ?string $sampai = null, ?string $inputDari = null, ?string $inputSampai = null, ?string $q = null, ?int $seksiId = null): array
+    public function getWithFilters(?int $bulan = null, ?int $tahun = null, ?int $kegiatanId = null, ?int $subKegiatanId = null, ?string $status = null, ?string $dari = null, ?string $sampai = null, ?string $inputDari = null, ?string $inputSampai = null, ?string $q = null, ?int $seksiId = null, ?string $metode = null): array
     {
         try {
             $conditions = [];
@@ -70,6 +70,17 @@ class Transaksi
             if ($status !== null && $status !== '') {
                 $conditions[] = 't.status = :status';
                 $params[':status'] = $status;
+            }
+            // Filter metode pembayaran: LS (langsung), TU (dana tambah uang),
+            // GU (UP via kas bendahara, belum ditautkan ke pengajuan TU).
+            if ($metode !== null && $metode !== '') {
+                if ($metode === 'LS') {
+                    $conditions[] = "t.sumber_dana = 'LS'";
+                } elseif ($metode === 'TU') {
+                    $conditions[] = 't.pengajuan_tu_id IS NOT NULL';
+                } elseif ($metode === 'GU') {
+                    $conditions[] = "(t.sumber_dana = 'UP' AND t.pengajuan_tu_id IS NULL)";
+                }
             }
             if ($seksiId !== null) {
                 $conditions[] = 's.id = :seksi_id';

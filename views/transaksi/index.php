@@ -19,6 +19,7 @@ $filterKegiatanList    = $filterKegiatanList ?? [];
 $filterSubKegiatanList = $filterSubKegiatanList ?? [];
 $filterSeksiList       = $filterSeksiList ?? [];
 $filterStatus          = $filterStatus ?? null;
+$filterMetode          = $filterMetode ?? null;
 $filterDari            = $filterDari ?? null;
 $filterSampai          = $filterSampai ?? null;
 $filterInputDari       = $filterInputDari ?? null;
@@ -78,6 +79,16 @@ if ($filterSeksi !== null) {
 }
 if ($filterStatus !== null && isset($statusLabels[$filterStatus])) {
     $activeFilterLabels[] = 'Status: ' . $statusLabels[$filterStatus][0];
+}
+if ($filterMetode !== null) {
+    $metodeLabels = [
+        'GU' => 'GU — Ganti Uang',
+        'TU' => 'TU — Tambah Uang',
+        'LS' => 'LS — Langsung',
+    ];
+    if (isset($metodeLabels[$filterMetode])) {
+        $activeFilterLabels[] = 'Metode: ' . $metodeLabels[$filterMetode];
+    }
 }
 if ($filterQ !== null && $filterQ !== '') {
     $activeFilterLabels[] = 'Cari: "' . $filterQ . '"';
@@ -434,6 +445,7 @@ $isFiltered = !empty($activeFilterLabels);
             'kegiatan_id'     => $filterKegiatan,
             'sub_kegiatan_id' => $filterSubKegiatan,
             'seksi_id'        => $filterSeksi,
+            'metode'          => $filterMetode,
             'dari'            => $filterDari,
             'sampai'          => $filterSampai,
             'input_dari'      => $filterInputDari,
@@ -543,6 +555,19 @@ $isFiltered = !empty($activeFilterLabels);
                                     <?= htmlspecialchars(($sx['kode_seksi'] ?? '') . ' - ' . $sx['nama_seksi']) ?>
                                 </option>
                             <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <!-- Metode Pembayaran -->
+                    <div class="col-12 col-sm-6 col-lg">
+                        <label for="filter-metode" class="form-label trx-filter-label" title="Metode pembayaran: GU (Ganti Uang), TU (Tambah Uang), LS (Langsung)">
+                            <i class="bi bi-wallet2 text-muted"></i> Metode Pembayaran
+                        </label>
+                        <select name="metode" id="filter-metode" class="form-select form-select-sm">
+                            <option value="">-- Semua Metode --</option>
+                            <option value="GU" <?= $filterMetode === 'GU' ? 'selected' : '' ?>>GU — Ganti Uang</option>
+                            <option value="TU" <?= $filterMetode === 'TU' ? 'selected' : '' ?>>TU — Tambah Uang</option>
+                            <option value="LS" <?= $filterMetode === 'LS' ? 'selected' : '' ?>>LS — Langsung</option>
                         </select>
                     </div>
 
