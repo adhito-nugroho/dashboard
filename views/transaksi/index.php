@@ -823,7 +823,7 @@ $isFiltered = !empty($activeFilterLabels);
                                     <input type="checkbox" class="form-check-input trx-checkbox" id="check-all-trx" title="Pilih Semua di Halaman Ini">
                                 </th>
                                 <th width="3%" class="text-center">No</th>
-                                <th width="8%">Tanggal</th>
+                                <th width="9%">Tanggal Verifikasi / Bayar</th>
                                 <th width="10%">Seksi</th>
                                 <th width="36%">Uraian</th>
                                 <th width="13%" class="text-end text-nowrap pe-3">Nilai (Rp)</th>
@@ -848,9 +848,18 @@ $isFiltered = !empty($activeFilterLabels);
                                     <!-- No -->
                                     <td class="text-center text-muted font-monospace text-xs"><?= $index + 1 ?></td>
 
-                                    <!-- Tanggal -->
+                                    <!-- Tanggal Verifikasi / Bayar (kosong bila belum diverifikasi/dibayar) -->
                                     <td>
-                                        <span class="fw-medium text-dark"><?= date('d/m/Y', strtotime($transaksi['tanggal'])) ?></span>
+                                        <?php if ($st === 'diverifikasi'): ?>
+                                            <?php
+                                                // Utamakan tanggal lunas dibayar; fallback ke waktu verifikasi,
+                                                // lalu tanggal transaksi untuk data lama tanpa jejak verifikasi.
+                                                $tglVerifBayar = !empty($transaksi['tanggal_lunas_dibayar'])
+                                                    ? $transaksi['tanggal_lunas_dibayar']
+                                                    : (!empty($transaksi['diverifikasi_at']) ? $transaksi['diverifikasi_at'] : $transaksi['tanggal']);
+                                            ?>
+                                            <span class="fw-medium text-dark"><?= date('d/m/Y', strtotime($tglVerifBayar)) ?></span>
+                                        <?php endif; ?>
                                         <?php if (!empty($transaksi['created_at'])): ?>
                                             <div class="small text-muted text-nowrap" style="font-size:0.72rem;" title="Tanggal data diinput ke sistem">Diinput: <?= date('d/m/y H:i', strtotime($transaksi['created_at'])) ?></div>
                                         <?php endif; ?>
