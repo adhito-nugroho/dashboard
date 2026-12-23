@@ -106,6 +106,13 @@
                                 </a>
                             </li>
                             <li class="nav-item">
+                                <a class="nav-link"
+                                    href="<?= base_url('seksi/transaksi') ?>">
+                                    <i class="bi bi-pencil-square"></i>
+                                    <span>Input Transaksi</span>
+                                </a>
+                            </li>
+                            <li class="nav-item">
                                 <a class="nav-link <?= (isset($activePage) && $activePage === 'kas_bank') ? 'active' : '' ?>"
                                     href="<?= base_url('kas-bank') ?>">
                                     <i class="bi bi-bank"></i>

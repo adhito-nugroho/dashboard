@@ -27,15 +27,63 @@ class SeksiTransaksiController
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
-        if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'] ?? '', ['rlpm', 'tkuk', 'tu', 'seksi'], true)) {
+        // Admin juga boleh memakai form input transaksi ini (akses global semua seksi).
+        if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'] ?? '', ['rlpm', 'tkuk', 'tu', 'seksi', 'admin'], true)) {
             header('Location: ' . base_url('login'));
             exit;
         }
     }
 
+    private function isAdmin(): bool
+    {
+        return (($_SESSION['role'] ?? '') === 'admin');
+    }
+
     private function userSeksiId(): int
     {
         return (int) ($_SESSION['seksi_id'] ?? 0);
+    }
+
+    /**
+     * Query daftar program yang boleh diakses: admin = semua program,
+     * seksi = hanya program yang punya sub kegiatan milik seksi tersebut.
+     */
+    private function programsForUser(\PDO $db, int $seksiId)
+    {
+        if ($this->isAdmin()) {
+            return $db->query("SELECT id, kode_program, nama_program FROM program ORDER BY kode_program ASC");
+        }
+        $programs = $db->prepare("
+            SELECT DISTINCT p.id, p.kode_program, p.nama_program
+            FROM program p
+            INNER JOIN kegiatan k ON k.program_id = p.id
+            INNER JOIN sub_kegiatan sk ON sk.kegiatan_id = k.id
+            WHERE sk.seksi_id = ?
+            ORDER BY p.kode_program ASC
+        ");
+        $programs->execute([$seksiId]);
+        return $programs;
+    }
+
+    /**
+     * Seksi pemilik rekening (berdasarkan sub kegiatan). Untuk admin, seksi
+     * transaksi mengikuti rekening yang dipilih; untuk seksi tetap seksi user.
+     */
+    private function seksiIdUntukRekening(int $rekeningId, int $seksiId, \PDO $db): int
+    {
+        if (!$this->isAdmin()) {
+            return $seksiId;
+        }
+        $stmt = $db->prepare("
+            SELECT sk.seksi_id
+            FROM rekening r
+            INNER JOIN sub_kegiatan sk ON sk.id = r.sub_kegiatan_id
+            WHERE r.id = ?
+            LIMIT 1
+        ");
+        $stmt->execute([$rekeningId]);
+        $val = $stmt->fetchColumn();
+        return $val === false ? 0 : (int) $val;
     }
 
     /**
@@ -121,16 +169,8 @@ class SeksiTransaksiController
         $db = \Database::getConnection();
         $seksiId = $this->userSeksiId();
 
-        // Program yang memiliki sub_kegiatan milik seksi ini
-        $programs = $db->prepare("
-            SELECT DISTINCT p.id, p.kode_program, p.nama_program
-            FROM program p
-            INNER JOIN kegiatan k ON k.program_id = p.id
-            INNER JOIN sub_kegiatan sk ON sk.kegiatan_id = k.id
-            WHERE sk.seksi_id = ?
-            ORDER BY p.kode_program ASC
-        ");
-        $programs->execute([$seksiId]);
+        // Program yang boleh diakses (admin: semua, seksi: milik seksi ini)
+        $programs = $this->programsForUser($db, $seksiId);
 
         $pageTitle = 'Tambah Transaksi';
         $activePage = 'transaksicreate';
@@ -179,28 +219,33 @@ class SeksiTransaksiController
         }
 
         // Kunci input: pengajuan yang melebihi sisa pagu tidak boleh disimpan.
-        if (empty($errors) && $this->rekeningMilikSeksi((int) ($_POST['rekening_id'] ?? 0), $seksiId, $db)) {
-            $blokir = $this->blokirMelebihiSisaAnggaran(
-                $nilaiTransaksi,
-                (int) ($_POST['rekening_id'] ?? 0),
-                (string) ($_POST['tanggal'] ?? ''),
-                $db
-            );
-            if ($blokir !== null) {
-                $errors[] = $blokir;
+        $rekeningId = (int) ($_POST['rekening_id'] ?? 0);
+        if (empty($errors)) {
+            if (!$this->rekeningMilikSeksi($rekeningId, $seksiId, $db)) {
+                $errors[] = $this->isAdmin()
+                    ? 'Rekening tidak ditemukan'
+                    : 'Rekening tidak valid untuk seksi Anda';
+            } else {
+                $derivedSeksiId = $this->seksiIdUntukRekening($rekeningId, $seksiId, $db);
+                if ($derivedSeksiId <= 0) {
+                    $errors[] = 'Rekening tidak memiliki seksi — pastikan Sub Kegiatan sudah dikonfigurasi dengan benar';
+                } else {
+                    $seksiId = $derivedSeksiId;
+                    $blokir = $this->blokirMelebihiSisaAnggaran(
+                        $nilaiTransaksi,
+                        $rekeningId,
+                        (string) ($_POST['tanggal'] ?? ''),
+                        $db
+                    );
+                    if ($blokir !== null) {
+                        $errors[] = $blokir;
+                    }
+                }
             }
         }
 
         if (!empty($errors)) {
-            $programs = $db->prepare("
-                SELECT DISTINCT p.id, p.kode_program, p.nama_program
-                FROM program p
-                INNER JOIN kegiatan k ON k.program_id = p.id
-                INNER JOIN sub_kegiatan sk ON sk.kegiatan_id = k.id
-                WHERE sk.seksi_id = ?
-                ORDER BY p.kode_program ASC
-            ");
-            $programs->execute([$seksiId]);
+            $programs = $this->programsForUser($db, $seksiId);
             $pageTitle = 'Tambah Transaksi';
             $activePage = 'transaksicreate';
             $viewFile = __DIR__ . '/../../views/seksi/transaksi_form.php';
@@ -208,12 +253,6 @@ class SeksiTransaksiController
             $action = 'store';
             $validationErrors = $errors;
             include __DIR__ . '/../../views/layout_seksi.php';
-            return;
-        }
-
-        // Pastikan rekening milik seksi user
-        if (!$this->rekeningMilikSeksi((int) $_POST['rekening_id'], $seksiId, $db)) {
-            $this->redirectWithMessage(base_url('seksi/transaksi'), 'error', 'Rekening tidak valid untuk seksi Anda');
             return;
         }
 
@@ -233,7 +272,7 @@ class SeksiTransaksiController
             !empty(trim($_POST['lokasi_kegiatan'] ?? '')) ? trim($_POST['lokasi_kegiatan']) : null,
             !empty($_POST['surat_tugas_ref_id']) ? (int) $_POST['surat_tugas_ref_id'] : null,
             null,
-            \App\Models\Transaksi::normalizeSumberDana($_POST['sumber_dana'] ?? 'UP')
+            'UP'
         );
 
         $this->logAudit($userId, 'input_transaksi_seksi', 'transaksi', $id, 'Input transaksi oleh seksi menunggu verifikasi');
@@ -249,6 +288,11 @@ class SeksiTransaksiController
         $rekeningId = (int) ($post['rekening_id'] ?? 0);
         if (!$rekeningId || !$this->rekeningMilikSeksi($rekeningId, $seksiId, $db)) {
             $this->redirectWithMessage(base_url('seksi/transaksi/create'), 'error', 'Rekening belanja wajib dipilih dan harus valid untuk seksi Anda.');
+            return;
+        }
+        $seksiId = $this->seksiIdUntukRekening($rekeningId, $seksiId, $db);
+        if ($seksiId <= 0) {
+            $this->redirectWithMessage(base_url('seksi/transaksi/create'), 'error', 'Rekening tidak memiliki seksi — periksa konfigurasi Sub Kegiatan.');
             return;
         }
 
@@ -355,7 +399,7 @@ class SeksiTransaksiController
                     !empty(trim($item['lokasi_kegiatan'] ?? '')) ? trim($item['lokasi_kegiatan']) : null,
                     !empty($item['surat_tugas_ref_id']) ? (int) $item['surat_tugas_ref_id'] : null,
                     $pegawaiNip ?: null,
-                    \App\Models\Transaksi::normalizeSumberDana($post['sumber_dana'] ?? 'UP')
+                    'UP'
                 );
                 $this->logAudit($userId, 'input_transaksi_seksi', 'transaksi', $id, 'Input batch transaksi Surat Tugas an. ' . $namaPenerima);
                 $createdCount++;
@@ -415,15 +459,7 @@ class SeksiTransaksiController
         $rekening->execute([$transaksi['rekening_id']]);
         $rekeningData = $rekening->fetch();
 
-        $programs = $db->prepare("
-            SELECT DISTINCT p.id, p.kode_program, p.nama_program
-            FROM program p
-            INNER JOIN kegiatan k ON k.program_id = p.id
-            INNER JOIN sub_kegiatan sk ON sk.kegiatan_id = k.id
-            WHERE sk.seksi_id = ?
-            ORDER BY p.kode_program ASC
-        ");
-        $programs->execute([$seksiId]);
+        $programs = $this->programsForUser($db, $seksiId);
 
         $transaksi['program_id'] = $rekeningData['program_id'] ?? '';
         $transaksi['kegiatan_id'] = $rekeningData['kegiatan_id'] ?? '';
@@ -445,7 +481,8 @@ class SeksiTransaksiController
                   AND t.status IN ('diajukan', 'ditolak')
                 ORDER BY t.id ASC
             ");
-            $stmtBatch->execute([$transaksi['surat_tugas_ref_id'], $seksiId, $userId]);
+            $batchSeksiId = $this->isAdmin() ? (int) ($transaksi['seksi_id'] ?? 0) : $seksiId;
+            $stmtBatch->execute([$transaksi['surat_tugas_ref_id'], $batchSeksiId, $userId]);
             $rawBatch = $stmtBatch->fetchAll(\PDO::FETCH_ASSOC);
         } else {
             $rawBatch = [$transaksi];
@@ -624,8 +661,14 @@ class SeksiTransaksiController
             exit;
         }
 
-        if (!$this->rekeningMilikSeksi((int) $_POST['rekening_id'], $seksiId, $db)) {
+        $rekeningId = (int) ($_POST['rekening_id'] ?? 0);
+        if (!$this->rekeningMilikSeksi($rekeningId, $seksiId, $db)) {
             $this->redirectWithMessage(base_url('seksi/transaksi'), 'error', 'Rekening tidak valid untuk seksi Anda');
+            return;
+        }
+        $seksiId = $this->seksiIdUntukRekening($rekeningId, $seksiId, $db);
+        if ($seksiId <= 0) {
+            $this->redirectWithMessage(base_url('seksi/transaksi'), 'error', 'Rekening tidak memiliki seksi — periksa konfigurasi Sub Kegiatan.');
             return;
         }
 
@@ -698,6 +741,11 @@ class SeksiTransaksiController
         $rekeningId = (int) ($post['rekening_id'] ?? 0);
         if (!$rekeningId || !$this->rekeningMilikSeksi($rekeningId, $seksiId, $db)) {
             $this->redirectWithMessage(base_url('seksi/transaksi/edit/' . $sourceId), 'error', 'Rekening belanja wajib dipilih dan harus valid untuk seksi Anda.');
+            return;
+        }
+        $seksiId = $this->seksiIdUntukRekening($rekeningId, $seksiId, $db);
+        if ($seksiId <= 0) {
+            $this->redirectWithMessage(base_url('seksi/transaksi/edit/' . $sourceId), 'error', 'Rekening tidak memiliki seksi — periksa konfigurasi Sub Kegiatan.');
             return;
         }
 
@@ -852,7 +900,7 @@ class SeksiTransaksiController
                         $lokasi,
                         $stRefId,
                         $pegawaiNip ?: null,
-                        \App\Models\Transaksi::normalizeSumberDana($post['sumber_dana'] ?? 'UP')
+                        'UP'
                     );
                     $updatedCount++;
                 }
@@ -920,14 +968,25 @@ class SeksiTransaksiController
             exit;
         }
 
-        $stmt = $db->prepare("
-            SELECT DISTINCT k.id, k.kode_kegiatan, k.nama_kegiatan
-            FROM kegiatan k
-            INNER JOIN sub_kegiatan sk ON sk.kegiatan_id = k.id
-            WHERE k.program_id = ? AND sk.seksi_id = ?
-            ORDER BY k.kode_kegiatan ASC
-        ");
-        $stmt->execute([$programId, $seksiId]);
+        if ($this->isAdmin()) {
+            $stmt = $db->prepare("
+                SELECT DISTINCT k.id, k.kode_kegiatan, k.nama_kegiatan
+                FROM kegiatan k
+                INNER JOIN sub_kegiatan sk ON sk.kegiatan_id = k.id
+                WHERE k.program_id = ?
+                ORDER BY k.kode_kegiatan ASC
+            ");
+            $stmt->execute([$programId]);
+        } else {
+            $stmt = $db->prepare("
+                SELECT DISTINCT k.id, k.kode_kegiatan, k.nama_kegiatan
+                FROM kegiatan k
+                INNER JOIN sub_kegiatan sk ON sk.kegiatan_id = k.id
+                WHERE k.program_id = ? AND sk.seksi_id = ?
+                ORDER BY k.kode_kegiatan ASC
+            ");
+            $stmt->execute([$programId, $seksiId]);
+        }
         echo json_encode($stmt->fetchAll());
         exit;
     }
@@ -948,13 +1007,23 @@ class SeksiTransaksiController
             exit;
         }
 
-        $stmt = $db->prepare("
-            SELECT id, kode_sub_kegiatan, nama_sub_kegiatan
-            FROM sub_kegiatan
-            WHERE kegiatan_id = ? AND seksi_id = ?
-            ORDER BY kode_sub_kegiatan ASC
-        ");
-        $stmt->execute([$kegiatanId, $seksiId]);
+        if ($this->isAdmin()) {
+            $stmt = $db->prepare("
+                SELECT id, kode_sub_kegiatan, nama_sub_kegiatan
+                FROM sub_kegiatan
+                WHERE kegiatan_id = ?
+                ORDER BY kode_sub_kegiatan ASC
+            ");
+            $stmt->execute([$kegiatanId]);
+        } else {
+            $stmt = $db->prepare("
+                SELECT id, kode_sub_kegiatan, nama_sub_kegiatan
+                FROM sub_kegiatan
+                WHERE kegiatan_id = ? AND seksi_id = ?
+                ORDER BY kode_sub_kegiatan ASC
+            ");
+            $stmt->execute([$kegiatanId, $seksiId]);
+        }
         echo json_encode($stmt->fetchAll());
         exit;
     }
@@ -975,12 +1044,21 @@ class SeksiTransaksiController
             exit;
         }
 
-        // Cek sub_kegiatan milik seksi
-        $check = $db->prepare("SELECT COUNT(*) FROM sub_kegiatan WHERE id = ? AND seksi_id = ?");
-        $check->execute([$subKegiatanId, $seksiId]);
-        if ((int) $check->fetchColumn() === 0) {
-            echo json_encode([]);
-            exit;
+        // Cek sub_kegiatan milik seksi (admin: semua sub kegiatan boleh diakses)
+        if (!$this->isAdmin()) {
+            $check = $db->prepare("SELECT COUNT(*) FROM sub_kegiatan WHERE id = ? AND seksi_id = ?");
+            $check->execute([$subKegiatanId, $seksiId]);
+            if ((int) $check->fetchColumn() === 0) {
+                echo json_encode([]);
+                exit;
+            }
+        } else {
+            $check = $db->prepare("SELECT COUNT(*) FROM sub_kegiatan WHERE id = ?");
+            $check->execute([$subKegiatanId]);
+            if ((int) $check->fetchColumn() === 0) {
+                echo json_encode([]);
+                exit;
+            }
         }
 
         $stmt = $db->prepare("
@@ -1006,7 +1084,7 @@ class SeksiTransaksiController
             $model = new \App\Models\SubKegiatan(\Database::getConnection());
             $q = trim((string) ($_GET['q'] ?? ''));
             $mode = ($_GET['mode'] ?? 'sub') === 'rekening' ? 'rekening' : 'sub';
-            echo json_encode($model->searchHierarchy($this->userSeksiId(), $q, $mode));
+            echo json_encode($model->searchHierarchy($this->isAdmin() ? null : $this->userSeksiId(), $q, $mode));
         } catch (\Throwable $e) {
             http_response_code(500);
             echo json_encode(['error' => $e->getMessage()]);
@@ -1123,26 +1201,44 @@ class SeksiTransaksiController
 
         $seksiId = $this->userSeksiId();
         $db      = \Database::getConnection();
+        $bkuAdminSemua = $this->isAdmin() && $seksiId <= 0;
 
         // Ambil nama seksi
-        $stmtSeksi = $db->prepare('SELECT nama_seksi FROM seksi WHERE id = ?');
-        $stmtSeksi->execute([$seksiId]);
-        $namaSeksi = $stmtSeksi->fetchColumn() ?: 'Seksi';
+        if ($bkuAdminSemua) {
+            $namaSeksi = 'Seluruh Seksi';
+        } else {
+            $stmtSeksi = $db->prepare('SELECT nama_seksi FROM seksi WHERE id = ?');
+            $stmtSeksi->execute([$seksiId]);
+            $namaSeksi = $stmtSeksi->fetchColumn() ?: 'Seksi';
+        }
 
         // Ambil SEMUA transaksi seksi ini pada bulan/tahun tanggal efektif
         // (lunas dibayar / verifikasi / tanggal bukti), urut tanggal efektif ASC lalu id ASC.
         // BKU kas seksi hanya mencatat arus kas bendahara (UP); LS dikecualikan.
-        $stmt = $db->prepare("
-            SELECT t.tanggal, t.tanggal_lunas_dibayar, t.diverifikasi_at, t.uraian, t.nomor_bukti, t.nilai, t.nama_penerima, t.status,
-                   t.surat_tugas_ref_id, t.nomor_surat_tugas
-            FROM transaksi t
-            WHERE t.seksi_id = :seksi_id
-              AND t.sumber_dana = 'UP'
-              AND MONTH(COALESCE(t.tanggal_lunas_dibayar, DATE(t.diverifikasi_at), t.tanggal)) = :bulan
-              AND YEAR(COALESCE(t.tanggal_lunas_dibayar, DATE(t.diverifikasi_at), t.tanggal))  = :tahun
-            ORDER BY COALESCE(t.tanggal_lunas_dibayar, DATE(t.diverifikasi_at), t.tanggal) ASC, t.id ASC
-        ");
-        $stmt->execute([':seksi_id' => $seksiId, ':bulan' => $bulan, ':tahun' => $tahun]);
+        if ($bkuAdminSemua) {
+            $stmt = $db->prepare("
+                SELECT t.tanggal, t.tanggal_lunas_dibayar, t.diverifikasi_at, t.uraian, t.nomor_bukti, t.nilai, t.nama_penerima, t.status,
+                       t.surat_tugas_ref_id, t.nomor_surat_tugas
+                FROM transaksi t
+                WHERE t.sumber_dana = 'UP'
+                  AND MONTH(COALESCE(t.tanggal_lunas_dibayar, DATE(t.diverifikasi_at), t.tanggal)) = :bulan
+                  AND YEAR(COALESCE(t.tanggal_lunas_dibayar, DATE(t.diverifikasi_at), t.tanggal))  = :tahun
+                ORDER BY COALESCE(t.tanggal_lunas_dibayar, DATE(t.diverifikasi_at), t.tanggal) ASC, t.id ASC
+            ");
+            $stmt->execute([':bulan' => $bulan, ':tahun' => $tahun]);
+        } else {
+            $stmt = $db->prepare("
+                SELECT t.tanggal, t.tanggal_lunas_dibayar, t.diverifikasi_at, t.uraian, t.nomor_bukti, t.nilai, t.nama_penerima, t.status,
+                       t.surat_tugas_ref_id, t.nomor_surat_tugas
+                FROM transaksi t
+                WHERE t.seksi_id = :seksi_id
+                  AND t.sumber_dana = 'UP'
+                  AND MONTH(COALESCE(t.tanggal_lunas_dibayar, DATE(t.diverifikasi_at), t.tanggal)) = :bulan
+                  AND YEAR(COALESCE(t.tanggal_lunas_dibayar, DATE(t.diverifikasi_at), t.tanggal))  = :tahun
+                ORDER BY COALESCE(t.tanggal_lunas_dibayar, DATE(t.diverifikasi_at), t.tanggal) ASC, t.id ASC
+            ");
+            $stmt->execute([':seksi_id' => $seksiId, ':bulan' => $bulan, ':tahun' => $tahun]);
+        }
         $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
         // Balik urutan baris dengan tanggal efektif sama + Surat Tugas sama.
@@ -1908,6 +2004,12 @@ class SeksiTransaksiController
         if (!$rekeningId) {
             return false;
         }
+        // Admin boleh memakai rekening mana pun (semua seksi/sub kegiatan).
+        if ($this->isAdmin()) {
+            $stmt = $db->prepare("SELECT COUNT(*) FROM rekening WHERE id = ?");
+            $stmt->execute([$rekeningId]);
+            return (int) $stmt->fetchColumn() > 0;
+        }
         $stmt = $db->prepare("
             SELECT COUNT(*) FROM rekening r
             INNER JOIN sub_kegiatan sk ON sk.id = r.sub_kegiatan_id
@@ -1971,14 +2073,24 @@ class SeksiTransaksiController
         }
 
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
-        $stmt = $db->prepare("
-            SELECT id FROM transaksi
-            WHERE id IN ($placeholders)
-              AND rekening_id = ?
-              AND seksi_id = ?
-              AND status IN ('diajukan', 'ditolak')
-        ");
-        $stmt->execute(array_merge($ids, [$rekeningId, $seksiId]));
+        if ($this->isAdmin()) {
+            $stmt = $db->prepare("
+                SELECT id FROM transaksi
+                WHERE id IN ($placeholders)
+                  AND rekening_id = ?
+                  AND status IN ('diajukan', 'ditolak')
+            ");
+            $stmt->execute(array_merge($ids, [$rekeningId]));
+        } else {
+            $stmt = $db->prepare("
+                SELECT id FROM transaksi
+                WHERE id IN ($placeholders)
+                  AND rekening_id = ?
+                  AND seksi_id = ?
+                  AND status IN ('diajukan', 'ditolak')
+            ");
+            $stmt->execute(array_merge($ids, [$rekeningId, $seksiId]));
+        }
         return array_map('intval', $stmt->fetchAll(\PDO::FETCH_COLUMN));
     }
 

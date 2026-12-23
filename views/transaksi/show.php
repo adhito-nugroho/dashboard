@@ -502,11 +502,12 @@ function fmtRp($v): string { return 'Rp ' . number_format((float)$v, 0, ',', '.'
                 <label class="form-label small fw-bold mt-3">Dibayar dari Dana</label>
                 <select name="pengajuan_tu_id" class="form-select">
                     <option value="">GU — Ganti Uang (default)</option>
+                    <option value="LS">LS — Langsung (Bank Jatim Kas Daerah ke rekanan)</option>
                     <?php foreach (($pengajuanTuOptions ?? []) as $tu): ?>
                         <option value="<?= (int) $tu['id'] ?>">TU — <?= htmlspecialchars((string) ($tu['sub_kegiatan_label'] ?? '')) ?><?= !empty($tu['kode_rekening_gabungan']) ? ' · Rek ' . htmlspecialchars((string) $tu['kode_rekening_gabungan']) : '' ?> · sisa Rp <?= number_format((float) ($tu['sisa_tersedia'] ?? 0), 0, ',', '.') ?></option>
                     <?php endforeach; ?>
                 </select>
-                <div class="form-text">Default GU. Pilih TU bila belanja ini dibayar dari dana TU.</div>
+                <div class="form-text">Default GU. Pilih TU bila dibayar dari dana TU, atau LS bila dibayar langsung Kasda ke rekanan.</div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Batal</button>

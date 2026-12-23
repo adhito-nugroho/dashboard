@@ -505,9 +505,10 @@ class Transaksi
      * Status lain (ditolak) => tanggal lunas dikosongkan lagi.
      *
      * $pengajuanTuId diisi bila admin memilih transaksi dibayar dari dana TU
-     * (default null = dana GU/UP).
+     * (default null). $sumberDana = 'LS' untuk pembayaran langsung Kasda ke
+     * rekanan (default 'UP' = GU/TU via kas bendahara).
      */
-    public function verifikasi(int $id, string $status, int $verifBy, string $catatan, ?string $tanggalLunas = null, ?int $pengajuanTuId = null): bool
+    public function verifikasi(int $id, string $status, int $verifBy, string $catatan, ?string $tanggalLunas = null, ?int $pengajuanTuId = null, string $sumberDana = 'UP'): bool
     {
         try {
             $trx = $this->getById($id);
@@ -540,15 +541,20 @@ class Transaksi
                         diverifikasi_at = NOW(),
                         tanggal_lunas_dibayar = :tanggal_lunas,
                         catatan_verifikasi = :catatan,
-                        pengajuan_tu_id = :pengajuan_tu_id
+                        pengajuan_tu_id = :pengajuan_tu_id,
+                        sumber_dana = :sumber_dana
                     WHERE id = :id
                 ");
                 $tglLunas = self::normalizeTanggalLunas($tanggalLunas) ?? date('Y-m-d');
+                // TU selalu via kas bendahara (UP); LS hanya bila dipilih eksplisit
+                // dan tidak ditautkan ke pengajuan TU.
+                $sumberDanaNorm = $pengajuanTuId !== null ? 'UP' : self::normalizeSumberDana($sumberDana);
                 $stmt->bindParam(':nomor_bukti', $nomorBuktiResmi, PDO::PARAM_STR);
                 $stmt->bindParam(':verif_by', $verifBy, PDO::PARAM_INT);
                 $stmt->bindParam(':tanggal_lunas', $tglLunas, PDO::PARAM_STR);
                 $stmt->bindParam(':catatan', $catatan, PDO::PARAM_STR);
                 $stmt->bindValue(':pengajuan_tu_id', $pengajuanTuId, $pengajuanTuId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+                $stmt->bindParam(':sumber_dana', $sumberDanaNorm, PDO::PARAM_STR);
                 $stmt->bindParam(':id', $id, PDO::PARAM_INT);
                 $stmt->execute();
                 return true;
@@ -632,6 +638,7 @@ class Transaksi
                     tanggal_lunas_dibayar = NULL,
                     pengajuan_gu_id = NULL,
                     pengajuan_tu_id = NULL,
+                    sumber_dana = 'UP',
                     catatan_verifikasi = NULL
                 WHERE id = :id AND status = 'diverifikasi'
             ");
@@ -1252,11 +1259,12 @@ class Transaksi
      * dengan verifikasi satuan: nomor bukti resmi + tanggal lunas pilihan admin,
      * default hari ini); sisanya dilewati agar tidak mengubah data yang sudah final.
      * $pengajuanTuId mengaitkan seluruh transaksi ke satu pengajuan TU (opsional).
+     * $sumberDana = 'LS' untuk pembayaran langsung (default 'UP' = GU/TU).
      *
      * @param int[] $ids
      * @return array{verified:int, skipped:int}
      */
-    public function verifikasiBatch(array $ids, int $verifBy, ?string $tanggalLunas = null, ?int $pengajuanTuId = null): array
+    public function verifikasiBatch(array $ids, int $verifBy, ?string $tanggalLunas = null, ?int $pengajuanTuId = null, string $sumberDana = 'UP'): array
     {
         $validIds = array_values(array_filter(array_map('intval', $ids), fn($id) => $id > 0));
         if (empty($validIds)) {
@@ -1276,7 +1284,7 @@ class Transaksi
                     $skipped++;
                     continue;
                 }
-                if ($this->verifikasi($id, 'diverifikasi', $verifBy, '', $tanggalLunas, $pengajuanTuId)) {
+                if ($this->verifikasi($id, 'diverifikasi', $verifBy, '', $tanggalLunas, $pengajuanTuId, $sumberDana)) {
                     $verified++;
                 } else {
                     $skipped++;

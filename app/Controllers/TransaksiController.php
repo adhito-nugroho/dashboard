@@ -376,7 +376,9 @@ class TransaksiController
 
         try {
             $tanggal = $_POST['tanggal'];
-            $sumberDana = Transaksi::normalizeSumberDana($_POST['sumber_dana'] ?? 'UP');
+            // Sumber dana LS tidak lagi dipilih saat pembuatan transaksi;
+            // metode pembayaran (GU/TU/LS) dipilih saat verifikasi.
+            $sumberDana = 'UP';
             $successCount = 0;
             $errorMessages = [];
 
@@ -728,14 +730,15 @@ class TransaksiController
                 $this->redirectWithMessage($redirectUrl, 'error', 'Tanggal lunas dibayar tidak valid (format YYYY-MM-DD)');
                 return;
             }
-            [$pengajuanTuId, $tuError] = $this->resolvePengajuanTu($validIds, $_POST['pengajuan_tu_id'] ?? null);
+            [$sumberDana, $pengajuanTuId, $tuError] = $this->resolveMetodePembayaran($validIds, $_POST['pengajuan_tu_id'] ?? null);
             if ($tuError !== null) {
                 $redirectUrl = !empty($_POST['redirect_to']) ? (string) $_POST['redirect_to'] : base_url('transaksi');
                 $this->redirectWithMessage($redirectUrl, 'error', $tuError);
                 return;
             }
-            $result = $this->transaksiModel->verifikasiBatch($validIds, $userId, $tanggalLunas, $pengajuanTuId);
-            $this->logAudit($userId, 'verifikasi_batch_transaksi_admin', 'transaksi', null, "Verifikasi massal {$result['verified']} transaksi (lewati {$result['skipped']}, dana: " . ($pengajuanTuId !== null ? 'TU#' . $pengajuanTuId : 'GU') . "): " . implode(',', $validIds));
+            $result = $this->transaksiModel->verifikasiBatch($validIds, $userId, $tanggalLunas, $pengajuanTuId, $sumberDana);
+            $labelDana = $sumberDana === 'LS' ? 'LS' : ($pengajuanTuId !== null ? 'TU#' . $pengajuanTuId : 'GU');
+            $this->logAudit($userId, 'verifikasi_batch_transaksi_admin', 'transaksi', null, "Verifikasi massal {$result['verified']} transaksi (lewati {$result['skipped']}, dana: {$labelDana}): " . implode(',', $validIds));
             $redirectUrl = !empty($_POST['redirect_to']) ? $_POST['redirect_to'] : base_url('transaksi');
             if ($result['verified'] > 0) {
                 $msg = "Berhasil memverifikasi {$result['verified']} transaksi.";
@@ -1075,16 +1078,17 @@ class TransaksiController
             $this->redirectWithMessage(base_url('transaksi'), 'error', 'Tanggal lunas dibayar tidak valid (format YYYY-MM-DD)');
             return;
         }
-        [$pengajuanTuId, $tuError] = $this->resolvePengajuanTu([$id], $_POST['pengajuan_tu_id'] ?? null);
+        [$sumberDana, $pengajuanTuId, $tuError] = $this->resolveMetodePembayaran([$id], $_POST['pengajuan_tu_id'] ?? null);
         if ($tuError !== null) {
             $redirectUrl = !empty($_POST['redirect_to']) ? (string) $_POST['redirect_to'] : base_url('transaksi');
             $this->redirectWithMessage($redirectUrl, 'error', $tuError);
             return;
         }
-        $ok = $this->transaksiModel->verifikasi($id, 'diverifikasi', $userId, '', $tanggalLunas, $pengajuanTuId);
-        $this->logAudit($userId, 'verifikasi_transaksi', 'transaksi', $id, 'Verifikasi transaksi id ' . $id . ' (lunas: ' . ($tanggalLunas ?? date('Y-m-d')) . ', dana: ' . ($pengajuanTuId !== null ? 'TU#' . $pengajuanTuId : 'GU') . ')');
+        $ok = $this->transaksiModel->verifikasi($id, 'diverifikasi', $userId, '', $tanggalLunas, $pengajuanTuId, $sumberDana);
+        $labelDana = $sumberDana === 'LS' ? 'LS' : ($pengajuanTuId !== null ? 'TU#' . $pengajuanTuId : 'GU');
+        $this->logAudit($userId, 'verifikasi_transaksi', 'transaksi', $id, 'Verifikasi transaksi id ' . $id . ' (lunas: ' . ($tanggalLunas ?? date('Y-m-d')) . ', dana: ' . $labelDana . ')');
         $redirectUrl = !empty($_POST['redirect_to']) ? (string) $_POST['redirect_to'] : base_url('transaksi');
-        $this->redirectWithMessage($redirectUrl, $ok ? 'success' : 'error', $ok ? 'Transaksi berhasil diverifikasi (lunas: ' . date('d/m/Y', strtotime($tanggalLunas ?? date('Y-m-d'))) . ')' : 'Gagal memverifikasi transaksi');
+        $this->redirectWithMessage($redirectUrl, $ok ? 'success' : 'error', $ok ? 'Transaksi berhasil diverifikasi (lunas: ' . date('d/m/Y', strtotime($tanggalLunas ?? date('Y-m-d'))) . ', metode: ' . $labelDana . ')' : 'Gagal memverifikasi transaksi');
     }
 
     /**
@@ -1175,6 +1179,26 @@ class TransaksiController
             error_log('Gagal memuat opsi pengajuan TU: ' . $e->getMessage());
             return [];
         }
+    }
+
+    /**
+     * Resolusi metode pembayaran saat verifikasi: GU (default), TU, atau LS.
+     * Nilai POST 'pengajuan_tu_id': '' / kosong = GU, 'LS' = Langsung,
+     * angka = id pengajuan TU (metode TU).
+     *
+     * @param int[] $ids
+     * @return array{0: string, 1: ?int, 2: ?string} [sumber_dana, pengajuan_tu_id, pesan error]
+     */
+    private function resolveMetodePembayaran(array $ids, mixed $raw): array
+    {
+        if (is_string($raw) && strtoupper(trim($raw)) === 'LS') {
+            return ['LS', null, null];
+        }
+        [$pengajuanTuId, $error] = $this->resolvePengajuanTu($ids, $raw);
+        if ($error !== null) {
+            return ['UP', null, $error];
+        }
+        return ['UP', $pengajuanTuId, null];
     }
 
     /**

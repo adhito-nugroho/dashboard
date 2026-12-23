@@ -208,16 +208,6 @@ $batchData = $batchData ?? null;
                             <?php endif; ?>
                         </div>
 
-                        <!-- Sumber Dana -->
-                        <div class="mb-3 p-3 rounded border" style="background:#EFF6FF;border-color:#BFDBFE !important;">
-                            <input type="hidden" name="sumber_dana" value="UP">
-                            <div class="form-check form-switch switch-ls">
-                                <input class="form-check-input" type="checkbox" role="switch" id="sumber_ls" name="sumber_dana" value="LS" <?= $sumberDana === 'LS' ? 'checked' : '' ?>>
-                                <label class="form-check-label fw-semibold" for="sumber_ls" style="font-size:.85rem;">LS — Langsung (Bank Jatim Kas Daerah ke rekanan)</label>
-                            </div>
-                            <small class="text-muted" style="font-size:0.75rem;">Jika dicentang, transaksi ini tidak melalui kas bendahara sehingga <strong>tidak mengurangi saldo kas</strong>.</small>
-                        </div>
-
                         <!-- Remaining Pagu Info -->
                         <div class="mb-3">
                             <label class="form-label">Informasi Sisa Pagu</label>
@@ -321,24 +311,7 @@ $batchData = $batchData ?? null;
                     </div>
                 </div>
 
-                <!-- Sumber Dana -->
-                <div class="card border-0 shadow-sm mt-3" style="border-radius:16px;">
-                    <div class="card-body p-4">
-                        <h6 class="fw-bold text-dark mb-2" style="letter-spacing:-.01em;">
-                            <i class="bi bi-bank text-primary me-2"></i>Sumber Dana
-                        </h6>
-                        <div class="form-check form-switch switch-ls">
-                            <input type="hidden" name="sumber_dana" value="UP">
-                            <input class="form-check-input" type="checkbox" role="switch" id="batch_sumber_ls" name="sumber_dana" value="LS" <?= $batchSumberDana === 'LS' ? 'checked' : '' ?>>
-                            <label class="form-check-label fw-semibold" for="batch_sumber_ls">LS — Langsung (Bank Jatim Kas Daerah ke rekanan)</label>
-                        </div>
-                        <div class="form-text text-muted">
-                            Jika dicentang, seluruh transaksi batch ini dibayar langsung dari Bank Jatim Kas Daerah ke rekanan
-                            <strong>tanpa melalui kas bendahara</strong>, sehingga <strong>tidak mengurangi saldo kas</strong>
-                            (tetap tercatat sebagai realisasi anggaran). Biarkan mati untuk pembayaran via kas bendahara (UP/GU).
-                        </div>
-                    </div>
-                </div>
+                <input type="hidden" name="sumber_dana" value="UP">
 
                 <!-- Rekening Table -->
                 <div class="card border-0 shadow-sm mt-3" style="border-radius:16px;">

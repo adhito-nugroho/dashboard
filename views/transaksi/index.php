@@ -423,6 +423,10 @@ $isFiltered = !empty($activeFilterLabels);
                 <i class="bi bi-file-earmark-excel"></i>
                 <span>Unduh SIPD</span>
             </button>
+            <a href="<?= base_url('seksi/transaksi/create') ?>" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1 px-3 fw-medium" title="Input transaksi baru (semua seksi & rekening)">
+                <i class="bi bi-plus-circle"></i>
+                <span>Input Transaksi</span>
+            </a>
             <a href="<?= base_url('transaksi/create') ?>" class="btn btn-cta px-3 py-2 shadow-sm" title="Input transaksi baru">
                 <i class="bi bi-plus-lg"></i>
                 <span>Input Transaksi (Batch)</span>
@@ -1288,11 +1292,12 @@ $isFiltered = !empty($activeFilterLabels);
                     <label for="verifDana" class="form-label trx-modal-label">Dibayar dari Dana</label>
                     <select name="pengajuan_tu_id" id="verifDana" class="form-select">
                         <option value="">GU — Ganti Uang (default)</option>
+                        <option value="LS">LS — Langsung (Bank Jatim Kas Daerah ke rekanan)</option>
                         <?php foreach (($pengajuanTuOptions ?? []) as $tu): ?>
                             <option value="<?= (int) $tu['id'] ?>">TU — <?= htmlspecialchars((string) ($tu['sub_kegiatan_label'] ?? '')) ?><?= !empty($tu['kode_rekening_gabungan']) ? ' · Rek ' . htmlspecialchars((string) $tu['kode_rekening_gabungan']) : '' ?> · sisa Rp <?= number_format((float) ($tu['sisa_tersedia'] ?? 0), 0, ',', '.') ?></option>
                         <?php endforeach; ?>
                     </select>
-                    <div class="form-text">Default GU. Pilih TU bila belanja ini dibayar dari dana TU.</div>
+                    <div class="form-text">Default GU. Pilih TU bila dibayar dari dana TU, atau LS bila dibayar langsung Kasda ke rekanan.</div>
                 </div>
             </div>
             <div class="modal-footer trx-modal-foot">
@@ -1365,6 +1370,7 @@ $isFiltered = !empty($activeFilterLabels);
                     <label for="bulkDana" class="form-label trx-modal-label">Dibayar dari Dana</label>
                     <select name="pengajuan_tu_id" id="bulkDana" class="form-select">
                         <option value="">GU — Ganti Uang (default)</option>
+                        <option value="LS">LS — Langsung (Bank Jatim Kas Daerah ke rekanan)</option>
                         <?php foreach (($pengajuanTuOptions ?? []) as $tu): ?>
                             <option value="<?= (int) $tu['id'] ?>">TU — <?= htmlspecialchars((string) ($tu['sub_kegiatan_label'] ?? '')) ?><?= !empty($tu['kode_rekening_gabungan']) ? ' · Rek ' . htmlspecialchars((string) $tu['kode_rekening_gabungan']) : '' ?> · sisa Rp <?= number_format((float) ($tu['sisa_tersedia'] ?? 0), 0, ',', '.') ?></option>
                         <?php endforeach; ?>

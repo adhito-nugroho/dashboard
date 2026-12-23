@@ -2,7 +2,7 @@
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'] ?? '', ['rlpm', 'tkuk', 'tu', 'seksi'], true)) {
+if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'] ?? '', ['rlpm', 'tkuk', 'tu', 'seksi', 'admin'], true)) {
     header('Location: ' . base_url('login'));
     exit;
 }
@@ -18,7 +18,9 @@ if (!empty($_SESSION['seksi_id'])) {
         $seksiName = '';
     }
 }
-$urlDashboard = base_url('dashboard/' . strtolower($_SESSION['role']));
+$urlDashboard = (($_SESSION['role'] ?? '') === 'admin')
+    ? base_url('dashboard')
+    : base_url('dashboard/' . strtolower($_SESSION['role']));
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -123,6 +125,9 @@ $urlDashboard = base_url('dashboard/' . strtolower($_SESSION['role']));
         <nav class="seksi-nav">
             <a href="<?= $urlDashboard ?>" class="<?= $activePage === 'dashboardseksi' ? 'active' : '' ?>"><i class="bi bi-speedometer2 me-1"></i>Dashboard</a>
             <a href="<?= base_url('seksi/transaksi') ?>" class="<?= $activePage === 'transaksi' ? 'active' : '' ?>"><i class="bi bi-receipt me-1"></i>Transaksi Saya</a>
+            <?php if (($_SESSION['role'] ?? '') === 'admin'): ?>
+                <a href="<?= base_url('transaksi') ?>"><i class="bi bi-arrow-left-circle me-1"></i>Panel Admin</a>
+            <?php endif; ?>
             <a href="<?= base_url('kuitansi/kalibrasi') ?>" class="<?= $activePage === 'kalibrasi_kuitansi' ? 'active' : '' ?>"><i class="bi bi-printer me-1"></i>Kalibrasi Kuitansi</a>
             <a href="<?= base_url('spj/sppd2/kalibrasi') ?>" class="<?= $activePage === 'kalibrasi_sppd2' ? 'active' : '' ?>"><i class="bi bi-sliders me-1"></i>Kalibrasi Lembar 2</a>
         </nav>
