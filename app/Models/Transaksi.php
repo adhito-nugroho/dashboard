@@ -1266,10 +1266,14 @@ class Transaksi
      */
     public function verifikasiBatch(array $ids, int $verifBy, ?string $tanggalLunas = null, ?int $pengajuanTuId = null, string $sumberDana = 'UP'): array
     {
-        $validIds = array_values(array_filter(array_map('intval', $ids), fn($id) => $id > 0));
+        $validIds = array_values(array_unique(array_filter(array_map('intval', $ids), fn($id) => $id > 0)));
         if (empty($validIds)) {
             return ['verified' => 0, 'skipped' => 0];
         }
+        // Proses sesuai urutan pengajuan (id ASC), bukan urutan baris di layar
+        // (yang terbaru di atas), agar nomor bukti resmi dan urutan BKU tetap
+        // sama seperti saat transaksi diajukan.
+        sort($validIds, SORT_NUMERIC);
 
         $verified = 0;
         $skipped = 0;

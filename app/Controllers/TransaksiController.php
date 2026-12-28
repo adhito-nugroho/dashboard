@@ -1313,7 +1313,9 @@ class TransaksiController
      * - Bila filter tanggal input (`input_dari`) aktif, saldo awal dihitung s/d
      *   H-1 tanggal input sehingga kolom Saldo mencerminkan kas pada tanggal itu
      *   (selaras dengan dashboard), bukan saldo awal bulan.
-     * - Urut nomor_bukti ASC (natural numeric sort).
+     * - Urut tanggal efektif ASC; pada tanggal sama penerimaan didahulukan,
+     *   lalu pengeluaran mengikuti urutan input/pengajuan (id ASC) sehingga
+     *   urutan tidak berubah setelah verifikasi.
      * - Kolom Tanggal menggunakan tanggal verifikasi (tanggal_lunas_dibayar / diverifikasi_at).
      * - Kolom: No, Tanggal, Seksi, Uraian, No Bukti, Pengeluaran (Rp), Saldo (Rp), Status.
      * - Nama file mode bulanan: BKU_CDK_Bojonegoro_[Bulan]_[Tahun].xlsx
@@ -1567,6 +1569,7 @@ class TransaksiController
                 'pengeluaran'   => (float) ($t['nilai'] ?? 0),
                 'status'        => $t['status'] ?? '',
                 'jenis'         => 'pengeluaran',
+                'urutan_input'  => (int) ($t['id'] ?? 0),
                 'spt_ref'       => (int) ($t['surat_tugas_ref_id'] ?? 0),
                 'spt_nomor'     => trim((string) ($t['nomor_surat_tugas'] ?? '')),
             ];
@@ -1576,7 +1579,9 @@ class TransaksiController
         // 1. Saldo awal selalu paling pertama
         // 2. Kronologis tanggal ASC
         // 3. Pada tanggal yang sama, Penerimaan didahulukan sebelum Pengeluaran
-        // 4. Pengeluaran diurutkan berdasarkan nomor bukti resmi (1, 2, 3...) lalu draft/lainnya
+        // 4. Pengeluaran pada tanggal yang sama dipertahankan mengikuti urutan
+        //    input/pengajuan (id ASC) — baik masih draft maupun sudah
+        //    diverifikasi — agar urutan BKU tidak berubah setelah verifikasi.
         usort($bkuItems, function ($a, $b) {
             $isAwalA = ($a['jenis'] ?? '') === 'saldo_awal';
             $isAwalB = ($b['jenis'] ?? '') === 'saldo_awal';
@@ -1594,23 +1599,16 @@ class TransaksiController
             if ($isPenerimaanA && !$isPenerimaanB) return -1;
             if (!$isPenerimaanA && $isPenerimaanB) return 1;
 
+            if (!$isPenerimaanA && !$isPenerimaanB) {
+                $idA = (int) ($a['urutan_input'] ?? 0);
+                $idB = (int) ($b['urutan_input'] ?? 0);
+                if ($idA !== $idB) {
+                    return $idA <=> $idB;
+                }
+            }
+
             $nbA = (string) ($a['nomor_bukti'] ?? '');
             $nbB = (string) ($b['nomor_bukti'] ?? '');
-
-            $isResmiA = preg_match('#^123\.6\.6/GU/(\d+)/#i', $nbA, $mA);
-            $isResmiB = preg_match('#^123\.6\.6/GU/(\d+)/#i', $nbB, $mB);
-
-            if ($isResmiA && $isResmiB) {
-                $numA = (int) $mA[1];
-                $numB = (int) $mB[1];
-                if ($numA !== $numB) {
-                    return $numA <=> $numB;
-                }
-                return strnatcasecmp($nbA, $nbB);
-            }
-            if ($isResmiA) return -1;
-            if ($isResmiB) return 1;
-
             return strnatcasecmp($nbA, $nbB);
         });
 
@@ -2089,7 +2087,7 @@ class TransaksiController
             INNER JOIN rekening r ON t.rekening_id = r.id
             INNER JOIN sub_kegiatan sk ON r.sub_kegiatan_id = sk.id
             WHERE " . implode(' AND ', $conditions) . "
-            ORDER BY {$tglEfektif} ASC, t.nomor_bukti ASC, t.id ASC
+            ORDER BY {$tglEfektif} ASC, t.id ASC
         ");
         foreach ($params as $key => $value) {
             $stmt->bindValue($key, $value, is_int($value) ? \PDO::PARAM_INT : \PDO::PARAM_STR);
@@ -2142,6 +2140,7 @@ class TransaksiController
             $items[] = [
                 'type' => 'pengeluaran',
                 'tanggal' => (string) ($t['tanggal_efektif'] ?? ''),
+                'id' => (int) ($t['id'] ?? 0),
                 'nomor_bukti' => (string) ($t['nomor_bukti'] ?? ''),
                 'pengeluaran' => (float) ($t['nilai'] ?? 0),
                 'raw' => $t,
@@ -2154,10 +2153,14 @@ class TransaksiController
             if ($a['type'] !== $b['type']) {
                 return $a['type'] === 'penerimaan' ? -1 : 1;
             }
-            if ($a['type'] === 'pengeluaran') {
-                return strnatcasecmp((string) ($a['nomor_bukti'] ?? ''), (string) ($b['nomor_bukti'] ?? ''));
+            // Pengeluaran pada tanggal yang sama mengikuti urutan input
+            // (id ASC) agar urutan tidak berubah setelah verifikasi.
+            $idA = (int) ($a['id'] ?? 0);
+            $idB = (int) ($b['id'] ?? 0);
+            if ($idA !== $idB) {
+                return $idA <=> $idB;
             }
-            return ((int) ($a['id'] ?? 0)) <=> ((int) ($b['id'] ?? 0));
+            return strnatcasecmp((string) ($a['nomor_bukti'] ?? ''), (string) ($b['nomor_bukti'] ?? ''));
         });
 
         $awalPeriode = $dari
