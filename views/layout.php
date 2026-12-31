@@ -120,6 +120,13 @@
                                 </a>
                             </li>
                             <li class="nav-item">
+                                <a class="nav-link <?= (isset($activePage) && $activePage === 'pelimpahan_bp') ? 'active' : '' ?>"
+                                    href="<?= base_url('pelimpahan-bp') ?>">
+                                    <i class="bi bi-arrow-up-right-circle"></i>
+                                    <span>Pelimpahan Dana ke BP</span>
+                                </a>
+                            </li>
+                            <li class="nav-item">
                                 <?php
                                     $sidebarTuPending = 0;
                                     try {

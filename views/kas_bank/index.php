@@ -200,6 +200,7 @@ $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
                                                 'gu'         => 'Pencairan GU',
                                                 'tu'         => 'Pencairan TU',
                                                 'setoran'    => 'Setoran Kas',
+                                                'pelimpahan' => 'Pelimpahan ke BP',
                                                 'lainnya'    => 'Lainnya',
                                             ][$m['jenis']] ?? 'Penerimaan';
 
@@ -481,6 +482,7 @@ $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
                                 <option value="up">Pencairan UP (Uang Persediaan)</option>
                                 <option value="tu">Pencairan TU (Tambah Uang)</option>
                                 <option value="setoran">Setoran Kas / Pengembalian</option>
+                                <option value="pelimpahan">Pelimpahan Dana ke BP</option>
                                 <option value="lainnya">Lainnya</option>
                             </select>
                         </div>
@@ -563,6 +565,7 @@ $proyeksiBerbeda = abs($proyeksiKas - $saldoKas) >= 0.01;
                                 <option value="up">Pencairan UP (Uang Persediaan)</option>
                                 <option value="tu">Pencairan TU (Tambah Uang)</option>
                                 <option value="setoran">Setoran Kas / Pengembalian</option>
+                                <option value="pelimpahan">Pelimpahan Dana ke BP</option>
                                 <option value="lainnya">Lainnya</option>
                             </select>
                         </div>
@@ -684,6 +687,7 @@ document.addEventListener('DOMContentLoaded', function() {
         saldo_awal:  { dana: 'UP_GU', arah: 'masuk'  },
         tu:          { dana: 'TU',    arah: 'masuk'  },
         setoran:     { dana: 'TU',    arah: 'keluar' },
+        pelimpahan:  { dana: 'UP_GU', arah: 'keluar' },
     };
     const applyPreset = (jenisEl, danaEl, arahEl) => {
         if (!jenisEl || !danaEl || !arahEl) return;

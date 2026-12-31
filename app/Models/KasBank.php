@@ -449,6 +449,197 @@ class KasBank
     }
 
     /**
+     * Posisi Uang TU (Tambah Uang) yang masih dipegang bendahara s/d tanggal
+     * $batasAkhir (inklusif). Rumus sama dengan komposisi di getRingkasan():
+     * pencairan TU masuk − belanja dari dana TU − setoran/keluar dana TU.
+     */
+    public function getDanaTuPerTanggal(string $batasAkhir): float
+    {
+        try {
+            $stmtMasuk = $this->db->prepare("
+                SELECT COALESCE(SUM(nominal), 0)
+                FROM kas_bank
+                WHERE jenis_dana = 'TU' AND arah = 'masuk' AND status = 'cair'
+                  AND COALESCE(tanggal_cair, tanggal) <= :batas
+            ");
+            $stmtMasuk->execute([':batas' => $batasAkhir]);
+            $masuk = (float) $stmtMasuk->fetchColumn();
+
+            $stmtBelanja = $this->db->prepare("
+                SELECT COALESCE(SUM(t.nilai), 0)
+                FROM transaksi t
+                WHERE t.status = 'diverifikasi'
+                  AND t.pengajuan_tu_id IS NOT NULL
+                  AND COALESCE(t.tanggal_lunas_dibayar, DATE(t.diverifikasi_at), t.tanggal) <= :batas
+            ");
+            $stmtBelanja->execute([':batas' => $batasAkhir]);
+            $belanja = (float) $stmtBelanja->fetchColumn();
+
+            $stmtKeluar = $this->db->prepare("
+                SELECT COALESCE(SUM(nominal), 0)
+                FROM kas_bank
+                WHERE jenis_dana = 'TU' AND arah = 'keluar' AND status = 'cair'
+                  AND COALESCE(tanggal_cair, tanggal) <= :batas
+            ");
+            $stmtKeluar->execute([':batas' => $batasAkhir]);
+            $keluar = (float) $stmtKeluar->fetchColumn();
+
+            return max(0.0, $masuk - $belanja - $keluar);
+        } catch (PDOException $e) {
+            error_log('Error calculating dana TU per tanggal: ' . $e->getMessage());
+            return 0.0;
+        }
+    }
+
+    /**
+     * Komposisi saldo kas/bank per tanggal: total, Uang TU, dan Uang GU.
+     *
+     * @return array{total:float, dana_tu:float, dana_gu:float}
+     */
+    public function getSaldoPerKantongPerTanggal(string $batasAkhir): array
+    {
+        $saldo = $this->getSaldoPerTanggal($batasAkhir);
+        $danaTu = $this->getDanaTuPerTanggal($batasAkhir);
+
+        return [
+            'total'   => $saldo,
+            'dana_tu' => $danaTu,
+            'dana_gu' => $saldo - $danaTu,
+        ];
+    }
+
+    /**
+     * Riwayat mutasi pelimpahan dana ke BP untuk satu tahun anggaran.
+     */
+    public function getPelimpahanByTahun(int $tahun): array
+    {
+        try {
+            $stmt = $this->db->prepare("
+                SELECT k.*, u.username AS created_by_name
+                FROM kas_bank k
+                LEFT JOIN users u ON k.created_by = u.id
+                WHERE k.jenis = 'pelimpahan'
+                  AND k.tahun = :tahun
+                ORDER BY k.tanggal DESC, k.id DESC
+            ");
+            $stmt->execute([':tahun' => $tahun]);
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (PDOException $e) {
+            error_log('Error fetching pelimpahan BP: ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
+     * Catat pelimpahan sisa dana kas/bank ke Bendahara Pengeluaran (BP).
+     *
+     * Nominal default = seluruh saldo pada tanggal pelimpahan sehingga saldo
+     * menjadi Rp0. Bila saldo mencakup Uang TU, nominal dialokasikan otomatis
+     * ke kantong UP/GU lalu TU agar komposisi kantong tetap tidak negatif.
+     *
+     * @return array{ids:int[], rows:array<int,array{jenis_dana:string, nominal:float}>, saldo_sebelum:float, saldo_sesudah:float}
+     * @throws \RuntimeException bila nominal tidak valid / melebihi saldo
+     */
+    public function catatPelimpahanBp(
+        string $tanggal,
+        float $nominal,
+        ?string $nomorBukti,
+        string $keterangan,
+        int $createdBy
+    ): array {
+        $nominal = round($nominal, 2);
+        if ($nominal <= 0) {
+            throw new \RuntimeException('Nominal pelimpahan harus lebih besar dari 0.');
+        }
+
+        $komposisi = $this->getSaldoPerKantongPerTanggal($tanggal);
+        $saldo = (float) $komposisi['total'];
+
+        if ($saldo <= 0.005) {
+            throw new \RuntimeException('Tidak ada saldo kas yang dapat dilimpahkan pada tanggal tersebut (saldo sudah Rp0).');
+        }
+        if ($nominal > $saldo + 0.005) {
+            throw new \RuntimeException(sprintf(
+                'Nominal pelimpahan Rp %s melebihi saldo kas per %s (Rp %s).',
+                number_format($nominal, 0, ',', '.'),
+                date('d/m/Y', strtotime($tanggal)),
+                number_format($saldo, 0, ',', '.')
+            ));
+        }
+
+        $guTersedia = max(0.0, min((float) $komposisi['dana_gu'], $saldo));
+        $tuTersedia = max(0.0, min((float) $komposisi['dana_tu'], $saldo - $guTersedia));
+
+        $dariGu = round(min($nominal, $guTersedia), 2);
+        $dariTu = round($nominal - $dariGu, 2);
+        if ($dariTu > $tuTersedia + 0.01) {
+            throw new \RuntimeException('Komposisi saldo tidak konsisten: nominal pelimpahan melebihi dana yang tersedia.');
+        }
+        if ($dariTu < 0) {
+            $dariTu = 0.0;
+        }
+
+        $alokasi = [];
+        if ($dariGu > 0.004) {
+            $alokasi[] = ['jenis_dana' => 'UP_GU', 'nominal' => $dariGu];
+        }
+        if ($dariTu > 0.004) {
+            $alokasi[] = ['jenis_dana' => 'TU', 'nominal' => $dariTu];
+        }
+        if ($alokasi === []) {
+            throw new \RuntimeException('Nominal pelimpahan terlalu kecil untuk dicatat.');
+        }
+
+        $nomorBukti = $nomorBukti !== null && trim($nomorBukti) !== '' ? trim($nomorBukti) : null;
+        $keterangan = trim($keterangan);
+
+        $ownTransaction = !$this->db->inTransaction();
+        if ($ownTransaction) {
+            $this->db->beginTransaction();
+        }
+        try {
+            $ids = [];
+            $split = count($alokasi) > 1;
+            foreach ($alokasi as $bagian) {
+                $ketBaris = $keterangan;
+                if ($split) {
+                    $ketBaris .= $bagian['jenis_dana'] === 'TU' ? ' (Uang TU)' : ' (Uang GU)';
+                }
+                $ids[] = $this->create(
+                    $tanggal,
+                    'pelimpahan',
+                    $nomorBukti,
+                    $ketBaris,
+                    (float) $bagian['nominal'],
+                    $createdBy,
+                    'cair',
+                    $tanggal,
+                    'keluar',
+                    $bagian['jenis_dana']
+                );
+            }
+            if ($ownTransaction) {
+                $this->db->commit();
+            }
+
+            return [
+                'ids'           => $ids,
+                'rows'          => $alokasi,
+                'saldo_sebelum' => $saldo,
+                'saldo_sesudah' => $this->getSaldoPerTanggal($tanggal),
+            ];
+        } catch (\Throwable $e) {
+            if ($ownTransaction && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            if ($e instanceof \RuntimeException) {
+                throw $e;
+            }
+            throw new \RuntimeException('Gagal mencatat pelimpahan ke BP: ' . $e->getMessage());
+        }
+    }
+
+    /**
      * Hitung ringkasan kas & bank (SALDO BERJALAN / KUMULATIF):
      * - Saldo kas riil = saldo awal baseline (saldo_awal terakhir <= akhir periode)
      *   + seluruh penerimaan CAIR sejak baseline s/d akhir periode

@@ -934,6 +934,7 @@ Halaman ini memantau saldo kas dan bank, pencairan UP/GU, serta belanja yang bel
      - Pencairan UP (Uang Persediaan)
      - Pencairan TU (Tambah Uang)
      - Setoran Kas / Pengembalian
+     - Pelimpahan Dana ke BP
      - Lainnya
    - **Status Dana**:
      - **Menunggu Cair** (proses Kasda)
@@ -1000,6 +1001,25 @@ Bila nilai satu GU melebihi plafon per putaran, aplikasi menolak dan menyarankan
 ## 12.7 Potensi Ganti Uang (GU)
 
 Potensi GU hanya dihitung dari belanja terverifikasi bersumber **UP** yang belum masuk pengajuan GU. Belanja yang dibayar dari dana **TU** tidak memicu GU karena TU ditutup lewat setoran sisa.
+
+## 12.8 Pelimpahan Dana ke BP (akhir tahun)
+
+Menu: **Pelimpahan Dana ke BP** (khusus admin/bendahara)
+
+Menu ini dipakai pada akhir tahun anggaran untuk melimpahkan seluruh sisa saldo kas/bank ke **Bendahara Pengeluaran (BP)** agar saldo kas menjadi **Rp 0**.
+
+1. Pilih **Tahun Anggaran** dan **Tanggal Pelimpahan**, lalu klik **Hitung Saldo**.
+2. Periksa kartu **Saldo Kas** (beserta rincian Uang TU dan Uang GU) serta **Saldo Akhir Tahun**.
+3. Isi **Nomor Bukti / Referensi** dan **Keterangan** (sudah terisi otomatis dan bisa diubah).
+4. Klik **Catat Pelimpahan & Nolkan Saldo** lalu konfirmasi.
+
+Ketentuan:
+
+- Nominal pelimpahan otomatis sebesar seluruh saldo kas per tanggal pelimpahan.
+- Bila saldo terdiri dari Uang GU dan Uang TU, sistem mencatat dua baris mutasi keluar (masing-masing per kantong dana) dengan nomor bukti dan tanggal yang sama.
+- Pelimpahan dicatat pada tabel `kas_bank` dengan jenis **pelimpahan** (arah keluar, status cair) sehingga langsung mengurangi saldo kas dan tampil di BKU sebagai pengeluaran.
+- Pelimpahan tidak dapat dicatat bila saldo per tanggal tersebut sudah Rp 0 atau nominal melebihi saldo.
+- Catatan pelimpahan dapat dihapus dari tabel **Riwayat Pelimpahan** bila terjadi kekeliruan; saldo kas akan kembali seperti semula.
 
 ---
 
@@ -1484,6 +1504,7 @@ Catatan:
 | Transaksi | `/transaksi` | Admin |
 | Transaksi Saya | `/seksi/transaksi` | Seksi |
 | Kas & Bank (UP/GU) | `/kas-bank` | Admin |
+| Pelimpahan Dana ke BP | `/pelimpahan-bp` | Admin |
 | Tambah Uang (TU) | `/pengajuan-tu` | Admin |
 | Pengajuan GU (SPJ) | `/pengajuan-gu` | Admin |
 | Transfer Perjalanan Dinas | `/transfer-perjadin` | Admin |

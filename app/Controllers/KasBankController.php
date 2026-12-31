@@ -89,6 +89,128 @@ class KasBankController
     }
 
     /**
+     * Halaman Pelimpahan Dana ke BP (Bendahara Pengeluaran).
+     *
+     * Dipakai akhir tahun untuk melimpahkan seluruh sisa saldo kas/bank ke BP
+     * sehingga saldo kas tahun anggaran menjadi Rp0.
+     */
+    public function pelimpahan(): void
+    {
+        $this->requireAdmin();
+
+        $tahun = isset($_GET['tahun']) && $_GET['tahun'] !== '' ? (int) $_GET['tahun'] : (int) date('Y');
+        if ($tahun < 2000 || $tahun > 2100) {
+            $tahun = (int) date('Y');
+        }
+
+        $tanggalDefault = $tahun === (int) date('Y') ? date('Y-m-d') : sprintf('%04d-12-31', $tahun);
+        $tanggal = trim($_GET['tanggal'] ?? '');
+        if ($tanggal === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal) || !strtotime($tanggal)) {
+            $tanggal = $tanggalDefault;
+        }
+        // Tanggal pelimpahan mengikuti tahun anggaran yang dipilih.
+        if ((int) date('Y', strtotime($tanggal)) !== $tahun) {
+            $tanggal = $tanggalDefault;
+        }
+
+        $komposisi = $this->kasBankModel->getSaldoPerKantongPerTanggal($tanggal);
+        $riwayat = $this->kasBankModel->getPelimpahanByTahun($tahun);
+        $totalDilimpahkan = 0.0;
+        foreach ($riwayat as $r) {
+            $totalDilimpahkan += (float) $r['nominal'];
+        }
+        $saldoAkhirTahun = $this->kasBankModel->getSaldoPerTanggal(sprintf('%04d-12-31', $tahun));
+
+        $pageTitle = 'Pelimpahan Dana ke BP';
+        $activePage = 'pelimpahan_bp';
+        $pageBreadcrumb = [
+            ['label' => 'Monitoring Anggaran', 'url' => base_url()],
+            ['label' => 'Kas & Bank (UP/GU)', 'url' => base_url('kas-bank')],
+            ['label' => 'Pelimpahan Dana ke BP', 'url' => null],
+        ];
+        $viewFile = __DIR__ . '/../../views/pelimpahan_bp/index.php';
+
+        include __DIR__ . '/../../views/layout.php';
+    }
+
+    /**
+     * Simpan pelimpahan seluruh saldo kas/bank per tanggal ke BP.
+     */
+    public function simpanPelimpahan(): void
+    {
+        $this->requireAdmin();
+
+        $tanggal    = trim($_POST['tanggal'] ?? '');
+        $nomorBukti = trim($_POST['nomor_bukti'] ?? '');
+        $keterangan = trim($_POST['keterangan'] ?? '');
+        $userId     = (int) ($_SESSION['user_id'] ?? 1);
+
+        if ($tanggal === '' || !strtotime($tanggal)) {
+            $this->redirectWithMessage(base_url('pelimpahan-bp'), 'error', 'Tanggal pelimpahan tidak valid');
+            return;
+        }
+        $tahun = (int) date('Y', strtotime($tanggal));
+
+        if ($keterangan === '') {
+            $keterangan = 'Pelimpahan sisa dana kas/bank ke BP akhir tahun anggaran ' . $tahun;
+        }
+
+        try {
+            $komposisi = $this->kasBankModel->getSaldoPerKantongPerTanggal($tanggal);
+            $saldo = (float) $komposisi['total'];
+            $hasil = $this->kasBankModel->catatPelimpahanBp(
+                $tanggal,
+                $saldo,
+                $nomorBukti,
+                $keterangan,
+                $userId
+            );
+            $this->redirectWithMessage(
+                base_url('pelimpahan-bp?tahun=' . $tahun . '&tanggal=' . $tanggal),
+                'success',
+                'Pelimpahan ke BP berhasil dicatat: Rp ' . number_format($hasil['saldo_sebelum'], 0, ',', '.')
+                    . ' dilimpahkan, saldo kas per ' . date('d/m/Y', strtotime($tanggal))
+                    . ' menjadi Rp ' . number_format(max(0, $hasil['saldo_sesudah']), 0, ',', '.')
+            );
+        } catch (\RuntimeException $e) {
+            $this->redirectWithMessage(
+                base_url('pelimpahan-bp?tahun=' . $tahun . '&tanggal=' . $tanggal),
+                'error',
+                $e->getMessage()
+            );
+        } catch (\Throwable $e) {
+            $this->redirectWithMessage(
+                base_url('pelimpahan-bp?tahun=' . $tahun . '&tanggal=' . $tanggal),
+                'error',
+                'Gagal mencatat pelimpahan ke BP: ' . $e->getMessage()
+            );
+        }
+    }
+
+    /**
+     * Hapus catatan pelimpahan ke BP (koreksi).
+     */
+    public function hapusPelimpahan(int $id): void
+    {
+        $this->requireAdmin();
+
+        $record = $this->kasBankModel->getById($id);
+        if (!$record || ($record['jenis'] ?? '') !== 'pelimpahan') {
+            $this->redirectWithMessage(base_url('pelimpahan-bp'), 'error', 'Data pelimpahan tidak ditemukan');
+            return;
+        }
+
+        $tahun = (int) ($record['tahun'] ?? date('Y', strtotime((string) $record['tanggal'])));
+        $ok = $this->kasBankModel->delete($id);
+
+        $this->redirectWithMessage(
+            base_url('pelimpahan-bp?tahun=' . $tahun),
+            $ok ? 'success' : 'error',
+            $ok ? 'Catatan pelimpahan ke BP berhasil dihapus' : 'Gagal menghapus catatan pelimpahan ke BP'
+        );
+    }
+
+    /**
      * Simpan mutasi penerimaan kas baru
      */
     public function store(): void

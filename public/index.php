@@ -456,6 +456,11 @@ try {
         ['POST', '#^/kas-bank/delete/(\d+)$#', fn($m) => $kasBankController->delete((int) $m[1])],
         ['POST', '/kas-bank/plafon', fn($m) => $kasBankController->updatePlafon()],
 
+        // Pelimpahan Dana ke BP (akhir tahun)
+        ['ANY', '/pelimpahan-bp', fn($m) => $kasBankController->pelimpahan()],
+        ['POST', '/pelimpahan-bp/simpan', fn($m) => $kasBankController->simpanPelimpahan()],
+        ['POST', '#^/pelimpahan-bp/hapus/(\d+)$#', fn($m) => $kasBankController->hapusPelimpahan((int) $m[1])],
+
         // Pengajuan SPJ ke GU
         ['ANY', '/pengajuan-gu', fn($m) => $pengajuanGuController->index()],
         ['ANY', '/pengajuan-gu/laporan', fn($m) => $pengajuanGuController->laporan()],
